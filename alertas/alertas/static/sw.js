@@ -1,6 +1,6 @@
 // Service worker do app de alertas.
-// O texto da notificação vem pronto do servidor (genérico): o SW nunca monta texto próprio
-// e não guarda nada em cache (nem dados da API).
+// A notificação vem pronta do servidor em JSON {tipo, titulo, corpo}: o SW nunca monta texto próprio
+// e não guarda nada em cache (nem dados da API). Inscrições antigas podem ainda receber texto cru.
 // Sem rede (Tailscale desligado, DNS bloqueado), abrir o app devolve a página fixa abaixo em vez
 // da tela preta do iOS. Ela é escrita aqui mesmo: nenhum dado de alerta fica no aparelho.
 
@@ -54,19 +54,44 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
+// JSON {tipo, titulo, corpo}; qualquer outra coisa é texto cru (formato antigo).
+function lerMensagem(bruto) {
+  try {
+    const m = JSON.parse(bruto);
+    if (m && typeof m === "object" && typeof m.titulo === "string" && typeof m.corpo === "string") {
+      return { titulo: m.titulo, corpo: m.corpo, tipo: typeof m.tipo === "string" ? m.tipo : "" };
+    }
+  } catch (e) {
+    // não é JSON: segue como texto cru
+  }
+  return { titulo: "Alertas", corpo: bruto, tipo: "" };
+}
+
 self.addEventListener("push", (event) => {
-  const corpo = event.data ? event.data.text() : "";
-  event.waitUntil(self.registration.showNotification("Alertas", { body: corpo, icon: "/static/icone-192.png" }));
+  const m = lerMensagem(event.data ? event.data.text() : "");
+  event.waitUntil(self.registration.showNotification(m.titulo, {
+    body: m.corpo,
+    icon: "/static/icone-192.png",
+    data: { tipo: m.tipo },
+  }));
 });
 
 self.addEventListener("notificationclick", (event) => {
+  const dados = event.notification.data;
+  const destino = dados && dados.tipo === "lembrete" ? "/#lembretes" : "/";
   event.notification.close();
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((janelas) => {
       for (const j of janelas) {
-        if ("focus" in j) return j.focus();
+        if (!("focus" in j)) continue;
+        // janela já aberta: traz para frente e, se for lembrete, leva para a aba certa
+        return j.focus().then((w) => {
+          const janela = w || j;
+          if (destino === "/" || !("navigate" in janela)) return janela;
+          return janela.navigate(destino).catch(() => janela);
+        });
       }
-      return self.clients.openWindow("/");
+      return self.clients.openWindow(destino);
     })
   );
 });

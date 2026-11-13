@@ -7,7 +7,7 @@ from pywebpush import WebPushException
 
 from alertas import push
 from alertas.banco import inscricoes, salvar_inscricao
-from alertas.push import chaves, enviar_todos, texto
+from alertas.push import chaves, enviar_todos, mensagem_servidor, texto
 
 
 def sub(n):
@@ -68,28 +68,39 @@ def test_chaves_arquivo_ruim_nao_e_sobrescrito(tmp_path):
     assert arq.read_text() == "{ruim"
 
 
-def test_envia_texto_generico_com_sub_https(con, tmp_path):
+def test_mensagem_servidor():
+    assert mensagem_servidor("normal") == {"tipo": "servidor", "titulo": "Servidor",
+                                           "corpo": "Novo alerta no servidor"}
+    assert mensagem_servidor("grave") == {"tipo": "servidor", "titulo": "Servidor",
+                                          "corpo": "Novo alerta grave no servidor"}
+    assert mensagem_servidor("info") is None
+
+
+def test_envia_json_com_sub_https(con, tmp_path):
     salvar_inscricao(con, sub(1))
     fake = WebpushFalso()
-    n = enviar_todos(con, "grave", chaves(tmp_path / "c"), host="umbrel.ts.net", webpush=fake)
+    n = enviar_todos(con, mensagem_servidor("grave"), chaves(tmp_path / "c"), host="umbrel.ts.net",
+                     webpush=fake)
     assert n == 1
     ch = fake.chamadas[0]
-    assert ch["data"] == "Novo alerta grave no servidor"
+    assert json.loads(ch["data"]) == {"tipo": "servidor", "titulo": "Servidor",
+                                      "corpo": "Novo alerta grave no servidor"}
     assert ch["claims"]["sub"] == "https://umbrel.ts.net"
     assert ch["ttl"] == 86400
 
 
-def test_info_nao_envia(con, tmp_path):
+def test_lembrete_leva_texto_sem_escapar_acentos(con, tmp_path):
     salvar_inscricao(con, sub(1))
     fake = WebpushFalso()
-    assert enviar_todos(con, "info", chaves(tmp_path / "c"), host="h.ts.net", webpush=fake) == 0
-    assert fake.chamadas == []
+    m = {"tipo": "lembrete", "titulo": "⚠️ Lembrete", "corpo": "Amanhã: Defesa"}
+    assert enviar_todos(con, m, chaves(tmp_path / "c"), host="h.ts.net", webpush=fake) == 1
+    assert fake.chamadas[0]["data"] == '{"tipo": "lembrete", "titulo": "⚠️ Lembrete", "corpo": "Amanhã: Defesa"}'
 
 
 def test_sem_host_nao_envia(con, tmp_path):
     salvar_inscricao(con, sub(1))
     fake = WebpushFalso()
-    assert enviar_todos(con, "grave", chaves(tmp_path / "c"), host=None, webpush=fake) == 0
+    assert enviar_todos(con, mensagem_servidor("grave"), chaves(tmp_path / "c"), host=None, webpush=fake) == 0
     assert fake.chamadas == []
 
 
@@ -98,7 +109,7 @@ def test_remove_inscricao_410_e_404_mantem_outras(con, tmp_path):
         salvar_inscricao(con, sub(i))
     fake = WebpushFalso({"https://push.exemplo/0": 410, "https://push.exemplo/1": 404,
                          "https://push.exemplo/2": 500})
-    n = enviar_todos(con, "normal", chaves(tmp_path / "c"), host="h.ts.net", webpush=fake)
+    n = enviar_todos(con, mensagem_servidor("normal"), chaves(tmp_path / "c"), host="h.ts.net", webpush=fake)
     assert n == 1
     assert sorted(s["endpoint"] for s in inscricoes(con)) == [
         "https://push.exemplo/2", "https://push.exemplo/3"]
@@ -107,7 +118,7 @@ def test_remove_inscricao_410_e_404_mantem_outras(con, tmp_path):
 def test_nunca_levanta(con, tmp_path, caplog):
     salvar_inscricao(con, sub(1))
     fake = WebpushFalso({"https://push.exemplo/1": "erro"})
-    assert enviar_todos(con, "grave", chaves(tmp_path / "c"), host="h.ts.net", webpush=fake) == 0
+    assert enviar_todos(con, mensagem_servidor("grave"), chaves(tmp_path / "c"), host="h.ts.net", webpush=fake) == 0
     assert "push.exemplo" not in caplog.text  # endpoint nunca vai para o log
 
 
@@ -115,7 +126,7 @@ def test_claims_nao_vazam_entre_inscricoes(con, tmp_path):
     salvar_inscricao(con, {"endpoint": "https://a.exemplo/1", "keys": {"p256dh": "p", "auth": "a"}})
     salvar_inscricao(con, {"endpoint": "https://b.exemplo/1", "keys": {"p256dh": "p", "auth": "a"}})
     fake = WebpushFalso()
-    enviar_todos(con, "grave", chaves(tmp_path / "c"), host="h.ts.net", webpush=fake)
+    enviar_todos(con, mensagem_servidor("grave"), chaves(tmp_path / "c"), host="h.ts.net", webpush=fake)
     assert all("aud" not in c["claims"] for c in fake.chamadas)
 
 

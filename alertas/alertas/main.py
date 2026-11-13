@@ -115,12 +115,15 @@ def criar_app(dados: Path, *, ip_host: str | None = None, usuario_permitido: str
             con.close()
 
     def push_padrao(gravidade: str) -> None:
+        mensagem = push.mensagem_servidor(gravidade)
+        if mensagem is None:
+            return
         try:
             k = push.chaves(dados / "config")
         except ValueError:
             log.warning("push não enviado: vapid.json malformado")
             return
-        com_banco(push.enviar_todos, gravidade, k, host=ler_config(dados).get("host"))
+        com_banco(push.enviar_todos, mensagem, k, host=ler_config(dados).get("host"))
 
     enviar = enviar_push or push_padrao
 

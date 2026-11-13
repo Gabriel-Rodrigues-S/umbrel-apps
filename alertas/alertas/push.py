@@ -1,4 +1,7 @@
-"""Web Push: chaves VAPID e envio do texto genérico (nunca conteúdo do alerta)."""
+"""Web Push: chaves VAPID e envio de mensagens JSON {tipo, titulo, corpo}.
+
+Push de servidor leva só o texto genérico (nunca conteúdo do alerta); push de lembrete leva o texto
+do lembrete (decisão do Gabriel). Nada disso vai para o log."""
 import base64
 import json
 import logging
@@ -27,6 +30,13 @@ def texto(gravidade: str) -> str | None:
     if gravidade == "normal":
         return "Novo alerta no servidor"
     return None  # info nunca gera push
+
+
+def mensagem_servidor(gravidade: str) -> dict | None:
+    corpo = texto(gravidade)
+    if corpo is None:
+        return None
+    return {"tipo": "servidor", "titulo": "Servidor", "corpo": corpo}
 
 
 def _b64(b: bytes) -> str:
@@ -108,12 +118,10 @@ def _enviar_um(sub: dict, mensagem: str, k: dict, host: str, webpush) -> None:
     )
 
 
-def enviar_todos(con, gravidade: str, chaves: dict, *, host: str | None, webpush=None) -> int:
-    """Envia o texto genérico para todas as inscrições. Nunca levanta; devolve quantos deram certo."""
+def enviar_todos(con, mensagem: dict, chaves: dict, *, host: str | None, webpush=None) -> int:
+    """Envia a mensagem (em JSON) para todas as inscrições. Nunca levanta; devolve quantos deram certo."""
     try:
-        mensagem = texto(gravidade)
-        if mensagem is None:
-            return 0
+        dados = json.dumps(mensagem, ensure_ascii=False)
         if not host or not isinstance(host, str) or not PADRAO_HOST.fullmatch(host):
             log.warning("push não enviado: 'host' ausente ou inválido em config/app.json")
             return 0
@@ -124,7 +132,7 @@ def enviar_todos(con, gravidade: str, chaves: dict, *, host: str | None, webpush
         enviados = 0
         for sub in banco.inscricoes(con):
             try:
-                _enviar_um(sub, mensagem, chaves, host, webpush)
+                _enviar_um(sub, dados, chaves, host, webpush)
                 enviados += 1
             except WebPushException as e:
                 st = e.status_code if hasattr(e, "status_code") else getattr(e.response, "status_code", None)
