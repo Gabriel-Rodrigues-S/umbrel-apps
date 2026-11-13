@@ -4,7 +4,7 @@ name: Alertas
 tagline: Central de alertas do servidor e avisos dos seus lembretes por notificação push
 icon: https://raw.githubusercontent.com/Gabriel-Rodrigues-S/umbrel-apps/main/garod004-apps-alertas/icon.svg
 category: developer
-version: '1.1.0'
+version: '1.2.0'
 port: 8445
 description: >-
   Central de alertas dos apps do servidor e de verificações externas. Cada remetente
@@ -25,6 +25,7 @@ path: ''
 defaultUsername: ''
 defaultPassword: ''
 releaseNotes: >-
+  1.2.0: aba Lembretes com Feito e Desfazer; a aba Alertas virou Servidor; aba Sebas reservada (em breve).
   1.1.0: avisos dos lembretes da nota Lembretes no iPhone; alertas do servidor com o título Servidor.
   1.0.2: a tentativa negada de gravar nota na Inbox explica "Nada foi gravado" (antes usava o texto de leitura, "Nada foi entregue").
   1.0.1: sem conexão, o app mostra "Não foi possível carregar" com dicas (Tailscale, Retransmissão Privada do iCloud) em vez de tela preta.
