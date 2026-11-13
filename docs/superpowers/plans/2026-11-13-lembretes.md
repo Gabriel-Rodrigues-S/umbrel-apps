@@ -42,7 +42,7 @@ Trabalhar num branch `lembretes` a partir de `main`.
 
 ## Parte 1 — avisos (1.1.0)
 
-### Tarefa 1: Interpretar a nota
+### Task 1: Interpretar a nota
 
 **Files:**
 - Create: `alertas/alertas/lembretes/__init__.py` (vazio), `alertas/alertas/lembretes/nota.py`
@@ -72,7 +72,7 @@ Regras: a seção vai de `## Próximos` até o próximo `## ` ou fim. A primeira
 - [ ] **Step 4: Rodar** → PASS.
 - [ ] **Step 5: Commit** `git commit -m "alertas: interpreta a tabela da nota Lembretes"`
 
-### Tarefa 2: Regras dos avisos
+### Task 2: Regras dos avisos
 
 **Files:**
 - Create: `alertas/alertas/lembretes/regras.py`
@@ -110,7 +110,7 @@ Textos (`X` = `item.texto`; `HH:MM` = hora do evento):
 - [ ] **Step 4: Rodar** → PASS.
 - [ ] **Step 5: Commit** `git commit -m "alertas: regras de horário dos avisos de lembrete"`
 
-### Tarefa 3: Cliente do gateway
+### Task 3: Cliente do gateway
 
 **Files:**
 - Create: `alertas/alertas/gateway_cliente.py`
@@ -135,7 +135,7 @@ Textos (`X` = `item.texto`; `HH:MM` = hora do evento):
 - [ ] **Step 4: Rodar** → PASS.
 - [ ] **Step 5: Commit** `git commit -m "alertas: cliente MCP do gateway com token e ferramentas por cliente"`
 
-### Tarefa 4: Banco dos lembretes
+### Task 4: Banco dos lembretes
 
 **Files:**
 - Modify: `alertas/alertas/banco.py` (tabelas novas no mesmo `CREATE … IF NOT EXISTS` de `abrir`)
@@ -156,7 +156,7 @@ Textos (`X` = `item.texto`; `HH:MM` = hora do evento):
 - [ ] **Step 4: Rodar** `pytest tests/ -v` → PASS (inclusive os testes antigos do banco).
 - [ ] **Step 5: Commit** `git commit -m "alertas: tabelas de estado dos lembretes"`
 
-### Tarefa 5: Push por tipo e laço dos lembretes
+### Task 5: Push por tipo e laço dos lembretes
 
 **Files:**
 - Modify: `alertas/alertas/push.py`, `alertas/alertas/static/sw.js`
@@ -202,7 +202,7 @@ O que `passo(agora)` faz, em ordem:
 - [ ] **Step 4: Rodar** os dois → PASS.
 - [ ] **Step 5: Commit** `git commit -m "alertas: laço dos lembretes e push com tipo e título"`
 
-### Tarefa 6: Rotas e ligação no app
+### Task 6: Rotas e ligação no app
 
 **Files:**
 - Modify: `alertas/alertas/main.py`
@@ -221,7 +221,7 @@ O que `passo(agora)` faz, em ordem:
 - [ ] **Step 4: Rodar** `pytest tests/ -v` → PASS (todos).
 - [ ] **Step 5: Commit** `git commit -m "alertas: rotas dos lembretes e laço no lifespan"`
 
-### Tarefa 7: Versão 1.1.0
+### Task 7: Versão 1.1.0
 
 **Files:**
 - Modify: `garod004-apps-alertas/docker-compose.yml` (imagem `ghcr.io/gabriel-rodrigues-s/alertas:1.1.0`, `environment: FUSO: America/Manaus` ao lado do `TZ`), `garod004-apps-alertas/umbrel-app.yml` (`version: '1.1.0'`, notas de versão em português: "Avisos dos lembretes da nota Lembretes no iPhone; alertas do servidor com o título Servidor.")
@@ -232,7 +232,7 @@ O que `passo(agora)` faz, em ordem:
 - [ ] **Step 4: Rodar** `pytest tests/ -v`, `node --test tests/js/` e `docker build -t alertas:teste alertas/` → PASS e build ok.
 - [ ] **Step 5: Commit** `git commit -m "alertas 1.1.0: avisos de lembretes"`
 
-### Tarefa 8: Implantação e aceitação da parte 1 (com o Gabriel presente)
+### Task 8: Implantação e aceitação da parte 1 (com o Gabriel presente)
 
 Sem código novo. O Gabriel digita a senha do `sudo`.
 
@@ -255,14 +255,14 @@ Sem código novo. O Gabriel digita a senha do `sudo`.
 
 ## Parte 2 — aba Lembretes (1.2.0)
 
-### Tarefa 9: Telas no Claude Design (porta de aprovação)
+### Task 9: Telas no Claude Design (porta de aprovação)
 
 Sem código. No artefato https://claude.ai/artifact/KEVupZUFXitxo78y3BHYTy, fileira nova "Lembretes", seguindo o visual do app inteiro: iPhone claro e escuro, PC claro e escuro, lista vazia, cartão de erro, item Feito com Desfazer, barra inferior **Servidor / Lembretes** (Sebas só quando existir). Conteúdo: spec, seção 7.
 
 - [ ] **Step 1:** Fazer as telas.
 - [ ] **Step 2:** **O Gabriel aprova.** Nada da Tarefa 10 começa antes disso.
 
-### Tarefa 10: Barra de abas e aba Lembretes
+### Task 10: Barra de abas e aba Lembretes
 
 **Files:**
 - Modify: `alertas/alertas/static/index.html`, `app.js`, `estilo.css`, `formato.js`
@@ -277,7 +277,7 @@ Sem código. No artefato https://claude.ai/artifact/KEVupZUFXitxo78y3BHYTy, file
 - [ ] **Step 4: Rodar** `node --test tests/js/` e `pytest tests/ -v` → PASS. Conferir no navegador (iPhone e PC, claro e escuro) contra as telas.
 - [ ] **Step 5: Commit** `git commit -m "alertas: aba Lembretes e barra de abas"`
 
-### Tarefa 11: Versão 1.2.0, implantação e aceitação da parte 2
+### Task 11: Versão 1.2.0, implantação e aceitação da parte 2
 
 - [ ] **Step 1:** Imagem e manifesto `1.2.0` (notas: "Aba Lembretes com Feito e Desfazer; aba Alertas virou Servidor."), build ok, commit `alertas 1.2.0: aba Lembretes`.
 - [ ] **Step 2:** Deploy (mesmo método).
