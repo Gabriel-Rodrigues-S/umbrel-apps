@@ -170,8 +170,10 @@ Conteúdo aprovado no rascunho de 13/11/2026:
   avisar só os avisos que **ainda não passaram** (os que caíram enquanto estava Feito não são enviados atrasados).
 - Cartão de erro de leitura (seção 6) no topo, quando houver.
 - Telas a desenhar: iPhone claro e escuro, PC claro e escuro, lista vazia, cartão de erro.
-- **Barra inferior com três abas:** a atual "Alertas" passa a se chamar **Servidor**. A aba Sebas
-  aparece **só quando o Sebas existir** (decisão do Claude: não mostrar aba vazia).
+- **Barra inferior com três abas (Gabriel, 13/11/2026):** **Servidor** (a atual "Alertas"), **Lembretes** e
+  **Sebas**. Enquanto o Sebas não existir, a aba dele aparece desativada, "Sebas · em breve", como a
+  "Conversa · em breve" das telas de 27/10 (decisão do Claude).
+- Telas aprovadas em 13/11/2026: fileira "Lembretes — proposta de 13/11/2026" do artefato acima.
 
 ## 8. Notificações
 

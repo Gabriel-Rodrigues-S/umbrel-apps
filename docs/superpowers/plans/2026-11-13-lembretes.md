@@ -270,7 +270,7 @@ Sem código. No artefato https://claude.ai/artifact/KEVupZUFXitxo78y3BHYTy, file
 
 **Interfaces:**
 - Consumes: as rotas da Tarefa 6.
-- Produces: `formato.js` exporta `rotuloProximoAviso(iso: string, agora: Date, fuso: string) -> string` (ex.: `seg 16/11 21h`, `hoje 16h55`) e `rotuloData(dataIso: string, hora: string|null) -> string` (ex.: `ter 17/11 · sem horário`, `qui 19/11 · 17:00`, `ter 17/11 · noite`). Barra de abas com hash `#servidor` (padrão) e `#lembretes`; a aba "Alertas" passa a se chamar **Servidor**. O plano do Sebas acrescenta `#sebas` nessa mesma barra.
+- Produces: `formato.js` exporta `rotuloProximoAviso(iso: string, agora: Date, fuso: string) -> string` (ex.: `seg 16/11 21h`, `hoje 16h55`) e `rotuloData(dataIso: string, hora: string|null) -> string` (ex.: `ter 17/11 · sem horário`, `qui 19/11 · 17:00`, `ter 17/11 · noite`). Barra de abas com três itens: `#servidor` (padrão), `#lembretes` e **Sebas desativado "Sebas · em breve"** (botão `disabled`, como o "Conversa · em breve" atual); a aba "Alertas" passa a se chamar **Servidor**. O plano do Sebas ativa o `#sebas` nessa mesma barra.
 - [ ] **Step 1: Write the failing tests** para as duas funções de formato (inclusive virada de dia e `Europe/Madrid`) e, em `test_estatico.py`, que `index.html` tem as abas `Servidor` e `Lembretes`.
 - [ ] **Step 2: Rodar** → FAIL.
 - [ ] **Step 3: Implementar** seguindo as telas aprovadas: lista Hoje/Próximos, ícones ⚠️/🌐, próximo aviso, Feito (POST) e Desfazer (DELETE) com atualização otimista e volta em caso de erro, cartão de erro quando `erros` não está vazio, faixa de "desatualizado" quando `desatualizado`.
