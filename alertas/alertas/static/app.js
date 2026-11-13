@@ -2,18 +2,30 @@
 // nada de HTML montado a partir de texto (titulo/detalhes podem ter texto de terceiros).
 import {
   ROTULOS, base64urlParaBytes, cabecalho, contar, ehResumo, numeroDoResumo, explicacao, periodoResumo, quando, subtitulo, temExplicacao,
+  avisoDoItem, hojeNoFuso, lidoAs, rotuloData, rotuloDia, secoesLembretes, subtituloLembretes, textoDesatualizado, textoErros,
+  tituloErros,
 } from "./formato.js";
 
 const CHAVE_DISPENSADO = "alertas.notificacoes.dispensado";
 const ATUALIZAR_A_CADA_MS = 60000;
+// Fuso de todos os horários dos lembretes (o mesmo padrão do servidor, variável FUSO).
+const FUSO = "America/Manaus";
 
 const PC = window.matchMedia("(min-width: 900px)");
 const $ = (id) => document.getElementById(id);
 const estado = { alertas: [], tentou: false, falhou: false, notificacoes: false };
+// Lembretes: "emVoo" guarda o feito pedido de cada item enquanto o POST/DELETE não responde,
+// para um recarregamento no meio do caminho não desfazer a atualização otimista.
+const lem = { dados: null, tentou: false, falhou: false, emVoo: new Map(), falha: "" };
 
 // ---------- API ----------
 
-async function carregar() {
+function carregar() {
+  carregarAlertas();
+  carregarLembretes();
+}
+
+async function carregarAlertas() {
   try {
     const r = await fetch("/api/alertas", { headers: { Accept: "application/json" } });
     if (!r.ok) throw new Error(String(r.status));
@@ -38,7 +50,54 @@ async function marcarLido(a, botoes) {
   desenhar();
 }
 
+async function carregarLembretes() {
+  try {
+    const r = await fetch("/api/lembretes", { headers: { Accept: "application/json" } });
+    if (!r.ok) throw new Error(String(r.status));
+    const dados = await r.json();
+    for (const item of dados.itens) {
+      if (lem.emVoo.has(item.id)) item.feito = lem.emVoo.get(item.id);
+    }
+    lem.dados = dados;
+    lem.falhou = false;
+  } catch {
+    lem.falhou = true;
+  }
+  lem.tentou = true;
+  desenhar();
+}
+
+// Feito (POST) e Desfazer (DELETE): muda na hora, volta se o servidor recusar, depois recarrega.
+async function mudarFeito(item, feito) {
+  if (lem.emVoo.has(item.id)) return;
+  const antes = { feito: item.feito, proximo_aviso: item.proximo_aviso };
+  lem.emVoo.set(item.id, feito);
+  lem.falha = "";
+  item.feito = feito;
+  desenhar();
+  let deuCerto = false;
+  try {
+    const r = await fetch(`/api/lembretes/${encodeURIComponent(item.id)}/feito`, { method: feito ? "POST" : "DELETE" });
+    deuCerto = r.ok;
+  } catch {
+    /* sem rede: volta como estava */
+  }
+  lem.emVoo.delete(item.id);
+  if (!deuCerto) {
+    const atual = lem.dados?.itens.find((i) => i.id === item.id) ?? item;
+    Object.assign(atual, antes);
+    lem.falha = feito ? "Não deu para marcar como feito. Tente de novo." : "Não deu para desfazer. Tente de novo.";
+  }
+  desenhar();
+  carregarLembretes();
+}
+
 // ---------- rotas (hash) ----------
+
+// "#lembretes" abre a aba Lembretes; "#servidor", "#/", "#/alerta/N" e vazio ficam no Servidor.
+function abaDaRota() {
+  return location.hash === "#lembretes" ? "lembretes" : "servidor";
+}
 
 function idDaRota() {
   const m = /^#\/alerta\/(\d+)$/.exec(location.hash);
@@ -57,7 +116,14 @@ function alertaSelecionado() {
 function desenhar() {
   const app = $("app");
   const { pedido, painel } = alertaSelecionado();
-  app.dataset.vista = estado.notificacoes ? "notif" : pedido ? "detalhe" : "lista";
+  const aba = abaDaRota();
+  app.dataset.vista = estado.notificacoes ? "notif" : aba === "lembretes" ? "lembretes" : pedido ? "detalhe" : "lista";
+  for (const el of document.querySelectorAll("[data-aba]")) {
+    const atual = el.dataset.aba === aba;
+    el.classList.toggle("atual", atual);
+    if (atual) el.setAttribute("aria-current", "page");
+    else el.removeAttribute("aria-current");
+  }
 
   const { naoLidos } = contar(estado.alertas);
   const cab = cabecalho(estado);
@@ -68,6 +134,74 @@ function desenhar() {
 
   desenharLista(painel);
   desenharDetalhe(painel);
+  desenharLembretes();
+}
+
+function desenharLembretes() {
+  const agora = new Date();
+  const hoje = hojeNoFuso(agora, FUSO);
+  const d = lem.dados;
+  const itens = d?.itens ?? [];
+  const erros = d?.erros ?? [];
+
+  $("l-subtitulo").textContent = subtituloLembretes(lem, agora, FUSO);
+  const lido = !lem.falhou && d && d.lido_em && !d.desatualizado ? lidoAs(d.lido_em, agora, FUSO) : "";
+  $("l-lido").textContent = lido ? ` · lido às ${lido}` : "";
+
+  $("l-falha").textContent = lem.falha;
+  $("l-falha").hidden = !lem.falha;
+
+  $("l-erros").hidden = erros.length === 0;
+  $("l-erros-titulo").textContent = tituloErros(erros.length);
+  $("l-erros-texto").textContent = textoErros(erros.length);
+  $("l-erros-linhas").replaceChildren(...erros.map((linha) => {
+    const el = document.createElement("span");
+    el.className = "mono";
+    el.textContent = String(linha);
+    return el;
+  }));
+
+  $("l-desatualizado").hidden = !d || !d.desatualizado;
+  $("l-desatualizado").textContent = d ? textoDesatualizado(d.lido_em, agora, FUSO) : "";
+
+  // Lista vazia só depois de um carregamento que deu certo e sem linhas com erro.
+  $("l-vazia").hidden = !d || lem.falhou || itens.length > 0 || erros.length > 0;
+  $("l-lista").hidden = !d || (itens.length === 0 && erros.length === 0);
+
+  const secoes = secoesLembretes(itens, hoje);
+  $("l-hoje-titulo").textContent = `Hoje · ${rotuloDia(hoje)}`;
+  $("l-hoje-nada").hidden = secoes.hoje.length > 0;
+  $("l-hoje").replaceChildren(...secoes.hoje.map((i) => itemLembrete(i, hoje, agora)));
+  $("l-proximos").replaceChildren(...secoes.proximos.map((i) => itemLembrete(i, hoje, agora)));
+  $("l-proximos-titulo").hidden = secoes.proximos.length === 0;
+}
+
+let sequencia = 0;
+
+function itemLembrete(item, hoje, agora) {
+  const el = $("modelo-lembrete").content.firstElementChild.cloneNode(true);
+  const id = `lembrete-${++sequencia}`;
+  el.classList.toggle("feito", item.feito);
+  if (!item.importante) el.querySelector(".icone-importante").remove();
+  if (!item.online) el.querySelector(".icone-online").remove();
+  el.querySelector(".lembrete-data").textContent = rotuloData(item.data, item.hora, item.periodo, hoje);
+  const texto = el.querySelector(".lembrete-texto");
+  texto.id = id;
+  texto.textContent = item.texto;
+  el.querySelector(".lembrete-aviso").textContent = avisoDoItem(item, agora, FUSO);
+  el.querySelector(".selo-feito").hidden = !item.feito;
+  const emVoo = lem.emVoo.has(item.id);
+  const feito = el.querySelector(".botao-feito");
+  const desfazer = el.querySelector(".botao-desfazer");
+  feito.hidden = item.feito;
+  desfazer.hidden = !item.feito;
+  for (const b of [feito, desfazer]) {
+    b.setAttribute("aria-describedby", id);
+    b.disabled = emVoo;
+  }
+  feito.addEventListener("click", () => mudarFeito(item, true));
+  desfazer.addEventListener("click", () => mudarFeito(item, false));
+  return el;
 }
 
 function desenharLista(selecionado) {
@@ -147,7 +281,7 @@ function deveOferecerNotificacoes() {
 
 function sairDasNotificacoes() {
   estado.notificacoes = false;
-  if (location.hash !== "#/" && idDaRota() === null) location.hash = "#/";
+  if (!["#/", "#servidor", "#lembretes"].includes(location.hash) && idDaRota() === null) location.hash = "#/";
   desenhar();
 }
 
@@ -193,7 +327,8 @@ async function registrarServiceWorker() {
 // ---------- início ----------
 
 function iniciar() {
-  $("atualizar").addEventListener("click", carregar);
+  $("atualizar").addEventListener("click", carregarAlertas);
+  $("l-atualizar").addEventListener("click", carregarLembretes);
   $("ativar").addEventListener("click", ativarNotificacoes);
   $("agora-nao").addEventListener("click", (e) => {
     e.preventDefault();

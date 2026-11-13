@@ -112,3 +112,42 @@ def test_fontes_locais_com_licenca():
 
 def test_index_com_um_unico_main():
     assert ler("static/index.html").count("<main") == 1
+
+
+# --- abas (Servidor, Lembretes, Sebas em breve) ---
+
+def _navs():
+    html = ler("static/index.html")
+    return re.findall(r'<nav class="nav-(?:fone|pc)".*?</nav>', html, flags=re.S)
+
+
+def test_index_tem_abas_servidor_e_lembretes():
+    navs = _navs()
+    assert len(navs) == 2  # celular e PC
+    for nav in navs:
+        assert re.search(r'href="#servidor"[^>]*>.*?Servidor', nav, flags=re.S), nav
+        assert re.search(r'href="#lembretes"[^>]*>.*?Lembretes', nav, flags=re.S), nav
+        assert "Alertas" not in nav and "Conversa" not in nav
+
+
+def test_sebas_desativado_em_breve():
+    for nav in _navs():
+        botao = re.search(r"<button[^>]*>(?:(?!</button>).)*Sebas(?:(?!</button>).)*</button>", nav, flags=re.S)
+        assert botao, nav
+        assert " disabled" in botao.group(0).split(">")[0]
+        assert "em breve" in botao.group(0)
+        assert 'href="#sebas"' not in nav
+
+
+def test_index_tem_vista_de_lembretes():
+    html = ler("static/index.html")
+    assert 'id="vista-lembretes"' in html
+    assert 'id="modelo-lembrete"' in html
+    assert 'aria-label="Importante"' in html and 'aria-label="Online"' in html
+
+
+def test_app_js_usa_rotas_dos_lembretes():
+    js = ler("static/app.js")
+    assert "/api/lembretes" in js
+    assert '"#lembretes"' in js
+    assert re.search(r'method:\s*feito\s*\?\s*"POST"\s*:\s*"DELETE"', js)  # Feito e Desfazer

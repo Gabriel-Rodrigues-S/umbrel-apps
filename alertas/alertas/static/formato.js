@@ -87,3 +87,123 @@ export function cabecalho({ tentou, falhou, alertas }) {
   if (!tentou) return { subtitulo: "", mostrarVazia: false };
   return { subtitulo: subtitulo(alertas), mostrarVazia: alertas.length === 0 };
 }
+
+// ---------- Lembretes ----------
+// Horários sempre lidos num fuso explícito (Intl com timeZone), nunca no relógio da máquina.
+
+const DIAS_SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const PERIODOS = { manha: "manhã", tarde: "tarde", noite: "noite" };
+const formatadores = new Map();
+
+function partesNoFuso(d, fuso) {
+  let f = formatadores.get(fuso);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-CA", {
+      timeZone: fuso, year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    });
+    formatadores.set(fuso, f);
+  }
+  const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]));
+  return { data: `${p.year}-${p.month}-${p.day}`, h: Number(p.hour) % 24, min: Number(p.minute) };
+}
+
+function dataUtc(dataIso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dataIso ?? ""));
+  return m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : null;
+}
+
+function diaSeguinte(dataIso) {
+  const d = dataUtc(dataIso);
+  if (!d) return "";
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+// "AAAA-MM-DD" de hoje no fuso.
+export function hojeNoFuso(agora, fuso) {
+  return partesNoFuso(agora, fuso).data;
+}
+
+// "sex 13/11"
+export function rotuloDia(dataIso) {
+  const d = dataUtc(dataIso);
+  if (!d) return "";
+  return `${DIAS_SEMANA[d.getUTCDay()]} ${dois(d.getUTCDate())}/${dois(d.getUTCMonth() + 1)}`;
+}
+
+// "ter 17/11 · noite", "qui 19/11 · 17:00", "ter 17/11 · sem horário"; com hojeIso, o dia de hoje vira "hoje".
+export function rotuloData(dataIso, hora, periodo = null, hojeIso = null) {
+  const dia = dataIso === hojeIso ? "hoje" : rotuloDia(dataIso);
+  if (!dia) return "";
+  return `${dia} · ${hora || PERIODOS[periodo] || "sem horário"}`;
+}
+
+// "hoje 16h55", "hoje 16h", "amanhã 21h", "seg 16/11 21h" (no fuso dado).
+export function rotuloProximoAviso(iso, agora, fuso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const p = partesNoFuso(d, fuso);
+  const hoje = hojeNoFuso(agora, fuso);
+  const dia = p.data === hoje ? "hoje" : p.data === diaSeguinte(hoje) ? "amanhã" : rotuloDia(p.data);
+  return `${dia} ${p.h}h${p.min ? dois(p.min) : ""}`;
+}
+
+export function avisoDoItem(item, agora, fuso) {
+  if (item.feito) return "Avisos silenciados";
+  const r = item.proximo_aviso ? rotuloProximoAviso(item.proximo_aviso, agora, fuso) : "";
+  return r ? `Próximo aviso: ${r}` : "Sem mais avisos";
+}
+
+// Hoje (inclui dia que já passou) e próximos; os feitos vão para o fim de cada seção.
+export function secoesLembretes(itens, hojeIso) {
+  const ordenar = (lista) => [...lista.filter((i) => !i.feito), ...lista.filter((i) => i.feito)];
+  return {
+    hoje: ordenar(itens.filter((i) => i.data <= hojeIso)),
+    proximos: ordenar(itens.filter((i) => i.data > hojeIso)),
+  };
+}
+
+// "4 pela frente · 3 importantes" (só os que não foram feitos) ou "Nada pela frente".
+export function resumoLembretes(itens) {
+  const pendentes = itens.filter((i) => !i.feito);
+  if (pendentes.length === 0) return "Nada pela frente";
+  const imp = pendentes.filter((i) => i.importante).length;
+  let t = `${pendentes.length} pela frente`;
+  if (imp > 0) t += imp === 1 ? " · 1 importante" : ` · ${imp} importantes`;
+  return t;
+}
+
+// Hora da última leitura no fuso ("07:35"), com a data se não for de hoje ("12/11 22:05").
+export function lidoAs(iso, agora, fuso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const p = partesNoFuso(d, fuso);
+  const hora = `${dois(p.h)}:${dois(p.min)}`;
+  if (p.data === hojeNoFuso(agora, fuso)) return hora;
+  return `${p.data.slice(8, 10)}/${p.data.slice(5, 7)} ${hora}`;
+}
+
+export function textoDesatualizado(lidoEm, agora, fuso) {
+  const quando = lidoAs(lidoEm, agora, fuso);
+  if (!quando) return "Ainda sem ler a nota.";
+  return `Sem ler a nota desde ${quando}. Os avisos seguem com a última leitura.`;
+}
+
+// Subtítulo do cabeçalho dos lembretes conforme o carregamento.
+export function subtituloLembretes({ tentou, falhou, dados }, agora, fuso) {
+  if (falhou) return "Não foi possível carregar";
+  if (!tentou || !dados) return "";
+  if (!dados.lido_em) return "Ainda sem ler a nota";
+  if (dados.desatualizado) return `Lido às ${lidoAs(dados.lido_em, agora, fuso)} · desatualizado`;
+  return resumoLembretes(dados.itens);
+}
+
+export function tituloErros(n) {
+  return n === 1 ? "Não entendi uma linha da nota Lembretes" : `Não entendi ${n} linhas da nota Lembretes`;
+}
+
+export function textoErros(n) {
+  return `Os outros lembretes seguem normais. Peça ao Claude para corrigir ${n === 1 ? "a linha" : "as linhas"}.`;
+}
