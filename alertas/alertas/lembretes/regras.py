@@ -74,6 +74,18 @@ def _corpo(item: Item, tipo: Tipo) -> str:
     return f"{prefixo}: {x}"
 
 
+_FIM_PERIODO = {"manha": time(12, 0), "tarde": time(18, 0)}  # noite: meia-noite do dia seguinte
+
+
+def fim_do_evento(item: Item, fuso: ZoneInfo) -> datetime:
+    """Até quando o evento conta como "não passou" (limite dos avisos atrasados)."""
+    if item.hora is not None:
+        return datetime.combine(item.data, item.hora, tzinfo=fuso)
+    if item.periodo in _FIM_PERIODO:
+        return datetime.combine(item.data, _FIM_PERIODO[item.periodo], tzinfo=fuso)
+    return datetime.combine(item.data + timedelta(days=1), time(0, 0), tzinfo=fuso)
+
+
 def avisos(item: Item, fuso: ZoneInfo) -> list[Aviso]:
     """Avisos do item, ordenados por momento, já cortados e fundidos."""
 

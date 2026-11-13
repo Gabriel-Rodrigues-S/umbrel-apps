@@ -2,7 +2,7 @@ from datetime import date, time, timedelta
 from zoneinfo import ZoneInfo
 
 from alertas.lembretes.nota import Item
-from alertas.lembretes.regras import avisos
+from alertas.lembretes.regras import avisos, fim_do_evento
 
 MANAUS = ZoneInfo("America/Manaus")
 D = date(2026, 11, 20)
@@ -102,3 +102,14 @@ def test_periodo_tarde_importante():
 def test_periodo_manha_importante():
     av = avisos(item(periodo="manha", texto="X", importante=True), MANAUS)
     assert [a.tipo for a in av] == ["vespera", "periodo"]
+
+
+def test_fim_do_evento():
+    from datetime import datetime
+    def f(**kw):
+        return fim_do_evento(item(**kw), MANAUS)
+    assert f(hora=time(9, 0)) == datetime(2026, 11, 20, 9, 0, tzinfo=MANAUS)
+    assert f(periodo="manha") == datetime(2026, 11, 20, 12, 0, tzinfo=MANAUS)
+    assert f(periodo="tarde") == datetime(2026, 11, 20, 18, 0, tzinfo=MANAUS)
+    assert f(periodo="noite") == datetime(2026, 11, 21, 0, 0, tzinfo=MANAUS)
+    assert f() == datetime(2026, 11, 21, 0, 0, tzinfo=MANAUS)

@@ -201,6 +201,34 @@ async def test_log_sem_texto(tmp_path, caplog):
         assert proibido not in caplog.text
 
 
+async def test_atrasado_nao_sai_depois_do_evento(tmp_path):
+    a = Ambiente(tmp_path, nota("| Qui 20/11/2025 | 09:00 | 🌐 Reunião | |"))
+    l = a.laco()
+    await l.passo(em(7))
+    await l.passo(em(9, 10))  # o de 5 min (08:55) tem só 15 min de atraso, mas o evento já passou
+    assert a.enviados == []
+
+
+async def test_periodo_noite_atrasado_ainda_sai(tmp_path):
+    a = Ambiente(tmp_path, nota("| Qui 20/11/2025 | noite | Palestra | |"))
+    l = a.laco()
+    await l.passo(em(7))
+    a.enviados.clear()
+    await l.passo(em(18, 10))
+    assert a.enviados == [lembrete("Hoje à noite: Palestra")]
+
+
+async def test_desfazer_com_agora_sem_fuso_usa_o_fuso(amb):
+    item_id = interpretar(nota(LINHA)).itens[0].id
+    l = amb.laco()
+    await l.passo(em(7))
+    amb.com_banco(banco.marcar_feito, item_id, em(7, 30).timestamp())
+    assert l.desfazer(item_id, datetime.combine(DIA, time(8, 10))) is True
+    await l.passo(em(8, 11))
+    assert amb.enviados == []
+    assert amb.com_banco(banco.ja_enviado, f"{item_id}:8h")
+
+
 # --- extras ---
 
 async def test_le_so_a_nota_com_a_ferramenta_ler_a_cada_5_min(amb):

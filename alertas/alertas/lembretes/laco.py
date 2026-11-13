@@ -15,7 +15,7 @@ import anyio
 from alertas import banco
 from alertas.gateway_cliente import ErroGateway, Gateway
 from alertas.lembretes.nota import Item, NotaInvalida, interpretar
-from alertas.lembretes.regras import Aviso, avisos
+from alertas.lembretes.regras import Aviso, avisos, fim_do_evento
 
 log = logging.getLogger("alertas.lembretes")
 
@@ -95,17 +95,31 @@ class Laco:
             await anyio.sleep(INTERVALO)
 
     def desfazer(self, item_id: str, agora: datetime) -> bool:
-        """Desfaz o Feito; os avisos que já passaram ficam como enviados (não saem atrasados)."""
-        if not self._com_banco(banco.desfazer_feito, item_id):
-            return False
-        leitura = self._com_banco(_leitura)
-        for item in leitura[0] if leitura else []:
-            if item.id != item_id:
-                continue
-            for a in avisos(item, self._fuso):
-                if a.momento <= agora:
-                    self._com_banco(banco.registrar_enviado, a.chave, agora.timestamp())
-        return True
+        """Desfaz o Feito; os avisos que já passaram ficam como enviados (não saem atrasados).
+
+        Tudo numa transação só. `agora` sem fuso é tomado como hora local do fuso do app."""
+        if agora.tzinfo is None:
+            agora = agora.replace(tzinfo=self._fuso)
+        return self._com_banco(self._desfazer, item_id, agora)
+
+    def _desfazer(self, con, item_id: str, agora: datetime) -> bool:
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            if not banco.desfazer_feito(con, item_id):
+                con.execute("ROLLBACK")
+                return False
+            leitura = _leitura(con)
+            for item in leitura[0] if leitura else []:
+                if item.id != item_id:
+                    continue
+                for a in avisos(item, self._fuso):
+                    if a.momento <= agora:
+                        banco.registrar_enviado(con, a.chave, agora.timestamp())
+            con.execute("COMMIT")
+            return True
+        except BaseException:
+            con.execute("ROLLBACK")
+            raise
 
     # --- etapas ---
 
@@ -171,8 +185,8 @@ class Laco:
             if item.id in feitos:
                 continue
             visto = banco.visto_em(con, item.id)
-            if visto is None:
-                continue
+            if visto is None or agora >= fim_do_evento(item, self._fuso):
+                continue  # atrasado só sai se o evento ainda não passou
             for a in avisos(item, self._fuso):
                 if (a.momento <= agora <= a.momento + ATRASO_MAXIMO
                         and visto <= a.momento.timestamp()
