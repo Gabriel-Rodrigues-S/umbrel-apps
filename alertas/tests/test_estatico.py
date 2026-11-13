@@ -144,6 +144,7 @@ def test_index_tem_vista_de_lembretes():
     assert 'id="vista-lembretes"' in html
     assert 'id="modelo-lembrete"' in html
     assert 'aria-label="Importante"' in html and 'aria-label="Online"' in html
+    assert re.search(r'id="l-erros"[^>]*aria-label="Problema ao ler a nota"', html)
 
 
 def test_app_js_usa_rotas_dos_lembretes():
@@ -151,3 +152,10 @@ def test_app_js_usa_rotas_dos_lembretes():
     assert "/api/lembretes" in js
     assert '"#lembretes"' in js
     assert re.search(r'method:\s*feito\s*\?\s*"POST"\s*:\s*"DELETE"', js)  # Feito e Desfazer
+
+
+def test_app_js_lembretes_sequencia_fuso_e_vazio():
+    js = ler("static/app.js")
+    assert "pedidos.vigente(" in js  # resposta atrasada descartada
+    assert "dados.fuso" in js and 'const FUSO = "' not in js  # fuso vem da API
+    assert "!d.lido_em" in js  # nota nunca lida não mostra "Nenhum lembrete"

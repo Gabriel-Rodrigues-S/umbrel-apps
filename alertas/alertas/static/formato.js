@@ -185,6 +185,30 @@ export function lidoAs(iso, agora, fuso) {
   return `${p.data.slice(8, 10)}/${p.data.slice(5, 7)} ${hora}`;
 }
 
+// "às 07:35" se a leitura foi hoje, "em 12/11 22:05" se foi em outro dia (o chamador põe "lido"/"Lido" antes).
+export function lidoQuando(iso, agora, fuso) {
+  const t = lidoAs(iso, agora, fuso);
+  if (!t) return "";
+  return t.includes("/") ? `em ${t}` : `às ${t}`;
+}
+
+// Nome de fuso aceito pelo navegador; senão o padrão.
+export function fusoOuPadrao(nome, padrao = "America/Manaus") {
+  if (typeof nome !== "string" || !nome) return padrao;
+  try {
+    new Intl.DateTimeFormat("pt-BR", { timeZone: nome });
+    return nome;
+  } catch {
+    return padrao;
+  }
+}
+
+// Numera as requisições: só a última emitida ainda vale (resposta atrasada não pode sobrescrever a nova).
+export function sequenciador() {
+  let n = 0;
+  return { nova: () => ++n, vigente: (i) => i === n };
+}
+
 export function textoDesatualizado(lidoEm, agora, fuso) {
   const quando = lidoAs(lidoEm, agora, fuso);
   if (!quando) return "Ainda sem ler a nota.";
@@ -196,7 +220,7 @@ export function subtituloLembretes({ tentou, falhou, dados }, agora, fuso) {
   if (falhou) return "Não foi possível carregar";
   if (!tentou || !dados) return "";
   if (!dados.lido_em) return "Ainda sem ler a nota";
-  if (dados.desatualizado) return `Lido às ${lidoAs(dados.lido_em, agora, fuso)} · desatualizado`;
+  if (dados.desatualizado) return `Lido ${lidoQuando(dados.lido_em, agora, fuso)} · desatualizado`;
   return resumoLembretes(dados.itens);
 }
 

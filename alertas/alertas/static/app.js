@@ -2,21 +2,22 @@
 // nada de HTML montado a partir de texto (titulo/detalhes podem ter texto de terceiros).
 import {
   ROTULOS, base64urlParaBytes, cabecalho, contar, ehResumo, numeroDoResumo, explicacao, periodoResumo, quando, subtitulo, temExplicacao,
-  avisoDoItem, hojeNoFuso, lidoAs, rotuloData, rotuloDia, secoesLembretes, subtituloLembretes, textoDesatualizado, textoErros,
+  avisoDoItem, fusoOuPadrao, hojeNoFuso, lidoQuando, sequenciador, rotuloData, rotuloDia, secoesLembretes, subtituloLembretes, textoDesatualizado, textoErros,
   tituloErros,
 } from "./formato.js";
 
 const CHAVE_DISPENSADO = "alertas.notificacoes.dispensado";
 const ATUALIZAR_A_CADA_MS = 60000;
-// Fuso de todos os horários dos lembretes (o mesmo padrão do servidor, variável FUSO).
-const FUSO = "America/Manaus";
+// Fuso dos horários dos lembretes: vem da API (o do servidor); este é só o reserva.
+const FUSO_PADRAO = "America/Manaus";
 
 const PC = window.matchMedia("(min-width: 900px)");
 const $ = (id) => document.getElementById(id);
 const estado = { alertas: [], tentou: false, falhou: false, notificacoes: false };
 // Lembretes: "emVoo" guarda o feito pedido de cada item enquanto o POST/DELETE não responde,
 // para um recarregamento no meio do caminho não desfazer a atualização otimista.
-const lem = { dados: null, tentou: false, falhou: false, emVoo: new Map(), falha: "" };
+const lem = { dados: null, tentou: false, falhou: false, emVoo: new Map(), falha: "", fuso: FUSO_PADRAO };
+const pedidos = sequenciador();
 
 // ---------- API ----------
 
@@ -50,17 +51,28 @@ async function marcarLido(a, botoes) {
   desenhar();
 }
 
-async function carregarLembretes() {
+// Só a resposta do pedido mais recente vale; "manterFalha" deixa o aviso de erro do Feito/Desfazer na tela.
+async function carregarLembretes(manterFalha = false) {
+  const meu = pedidos.nova();
+  let dados = null;
   try {
     const r = await fetch("/api/lembretes", { headers: { Accept: "application/json" } });
     if (!r.ok) throw new Error(String(r.status));
-    const dados = await r.json();
+    dados = await r.json();
+    if (!Array.isArray(dados.itens)) throw new Error("resposta inesperada");
+  } catch {
+    dados = null;
+  }
+  if (!pedidos.vigente(meu)) return;
+  if (dados) {
     for (const item of dados.itens) {
       if (lem.emVoo.has(item.id)) item.feito = lem.emVoo.get(item.id);
     }
     lem.dados = dados;
+    lem.fuso = fusoOuPadrao(dados.fuso, FUSO_PADRAO);
     lem.falhou = false;
-  } catch {
+    if (!manterFalha) lem.falha = "";
+  } else {
     lem.falhou = true;
   }
   lem.tentou = true;
@@ -89,7 +101,7 @@ async function mudarFeito(item, feito) {
     lem.falha = feito ? "Não deu para marcar como feito. Tente de novo." : "Não deu para desfazer. Tente de novo.";
   }
   desenhar();
-  carregarLembretes();
+  carregarLembretes(!deuCerto);
 }
 
 // ---------- rotas (hash) ----------
@@ -139,14 +151,15 @@ function desenhar() {
 
 function desenharLembretes() {
   const agora = new Date();
+  const FUSO = lem.fuso;
   const hoje = hojeNoFuso(agora, FUSO);
   const d = lem.dados;
   const itens = d?.itens ?? [];
   const erros = d?.erros ?? [];
 
   $("l-subtitulo").textContent = subtituloLembretes(lem, agora, FUSO);
-  const lido = !lem.falhou && d && d.lido_em && !d.desatualizado ? lidoAs(d.lido_em, agora, FUSO) : "";
-  $("l-lido").textContent = lido ? ` · lido às ${lido}` : "";
+  const lido = !lem.falhou && d && d.lido_em && !d.desatualizado ? lidoQuando(d.lido_em, agora, FUSO) : "";
+  $("l-lido").textContent = lido ? ` · lido ${lido}` : "";
 
   $("l-falha").textContent = lem.falha;
   $("l-falha").hidden = !lem.falha;
@@ -164,8 +177,9 @@ function desenharLembretes() {
   $("l-desatualizado").hidden = !d || !d.desatualizado;
   $("l-desatualizado").textContent = d ? textoDesatualizado(d.lido_em, agora, FUSO) : "";
 
-  // Lista vazia só depois de um carregamento que deu certo e sem linhas com erro.
-  $("l-vazia").hidden = !d || lem.falhou || itens.length > 0 || erros.length > 0;
+  // Lista vazia só depois de um carregamento que deu certo, com a nota já lida e sem linhas com erro
+  // (nota nunca lida: só a faixa "Ainda sem ler a nota").
+  $("l-vazia").hidden = !d || lem.falhou || !d.lido_em || itens.length > 0 || erros.length > 0;
   $("l-lista").hidden = !d || (itens.length === 0 && erros.length === 0);
 
   const secoes = secoesLembretes(itens, hoje);
@@ -188,7 +202,7 @@ function itemLembrete(item, hoje, agora) {
   const texto = el.querySelector(".lembrete-texto");
   texto.id = id;
   texto.textContent = item.texto;
-  el.querySelector(".lembrete-aviso").textContent = avisoDoItem(item, agora, FUSO);
+  el.querySelector(".lembrete-aviso").textContent = avisoDoItem(item, agora, lem.fuso);
   el.querySelector(".selo-feito").hidden = !item.feito;
   const emVoo = lem.emVoo.has(item.id);
   const feito = el.querySelector(".botao-feito");

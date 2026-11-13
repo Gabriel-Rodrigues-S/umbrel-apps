@@ -89,7 +89,8 @@ async def test_sem_identidade_403_nas_tres_rotas(estranho):
 async def test_listagem_sem_leitura(gabriel):
     r = await gabriel.get("/api/lembretes")
     assert r.status_code == 200
-    assert r.json() == {"itens": [], "erros": [], "lido_em": None, "desatualizado": True}
+    assert r.json() == {"itens": [], "erros": [], "lido_em": None, "desatualizado": True,
+                    "fuso": "America/Manaus"}
 
 
 async def test_listagem_filtra_ordena_e_formata(gabriel, dados):
@@ -99,6 +100,7 @@ async def test_listagem_filtra_ordena_e_formata(gabriel, dados):
     assert j["erros"] == ["| linha | ruim |"]
     assert j["desatualizado"] is False
     assert j["lido_em"] == AGORA.isoformat()
+    assert j["fuso"] == "America/Manaus"
     dent = j["itens"][1]
     assert dent == {"id": HOJE.id, "data": "2026-11-13", "hora": "14:00", "periodo": None,
                     "texto": "dentista", "importante": True, "online": False, "feito": False,

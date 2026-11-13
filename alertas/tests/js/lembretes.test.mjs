@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   rotuloData, rotuloDia, rotuloProximoAviso, hojeNoFuso, secoesLembretes, resumoLembretes, subtituloLembretes,
-  textoDesatualizado, lidoAs, avisoDoItem, tituloErros, textoErros,
+  textoDesatualizado, lidoAs, lidoQuando, fusoOuPadrao, sequenciador, avisoDoItem, tituloErros, textoErros,
 } from "../../alertas/static/formato.js";
 
 const MANAUS = "America/Manaus";
@@ -142,6 +142,8 @@ test("subtituloLembretes: estados do carregamento", () => {
   assert.equal(subtituloLembretes({ tentou: true, falhou: false, dados: ok }, AGORA, MANAUS), "1 pela frente · 1 importante");
   const velho = { ...ok, lido_em: "2026-11-13T07:35:00-04:00", desatualizado: true };
   assert.equal(subtituloLembretes({ tentou: true, falhou: false, dados: velho }, AGORA, MANAUS), "Lido às 07:35 · desatualizado");
+  const ontem = { ...ok, lido_em: "2026-11-12T22:05:00-04:00", desatualizado: true };
+  assert.equal(subtituloLembretes({ tentou: true, falhou: false, dados: ontem }, AGORA, MANAUS), "Lido em 12/11 22:05 · desatualizado");
   const nunca = { itens: [], erros: [], lido_em: null, desatualizado: true };
   assert.equal(subtituloLembretes({ tentou: true, falhou: false, dados: nunca }, AGORA, MANAUS), "Ainda sem ler a nota");
 });
@@ -151,4 +153,25 @@ test("cartão de erro: singular e plural", () => {
   assert.equal(tituloErros(3), "Não entendi 3 linhas da nota Lembretes");
   assert.equal(textoErros(1), "Os outros lembretes seguem normais. Peça ao Claude para corrigir a linha.");
   assert.equal(textoErros(2), "Os outros lembretes seguem normais. Peça ao Claude para corrigir as linhas.");
+});
+
+test("lidoQuando: 'às' no mesmo dia, 'em dd/mm' em outro", () => {
+  assert.equal(lidoQuando("2026-11-13T07:35:00-04:00", AGORA, MANAUS), "às 07:35");
+  assert.equal(lidoQuando("2026-11-12T22:05:00-04:00", AGORA, MANAUS), "em 12/11 22:05");
+  assert.equal(lidoQuando(null, AGORA, MANAUS), "");
+});
+
+test("fusoOuPadrao: usa o da API, cai no reserva se ausente ou inválido", () => {
+  assert.equal(fusoOuPadrao("Europe/Madrid"), "Europe/Madrid");
+  assert.equal(fusoOuPadrao(undefined), "America/Manaus");
+  assert.equal(fusoOuPadrao(""), "America/Manaus");
+  assert.equal(fusoOuPadrao("Nao/Existe"), "America/Manaus");
+});
+
+test("sequenciador: só o último pedido emitido continua vigente", () => {
+  const seq = sequenciador();
+  const a = seq.nova();
+  const b = seq.nova();
+  assert.equal(seq.vigente(a), false);
+  assert.equal(seq.vigente(b), true);
 });

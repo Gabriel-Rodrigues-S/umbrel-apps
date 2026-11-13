@@ -265,7 +265,8 @@ def criar_app(dados: Path, *, ip_host: str | None = None, usuario_permitido: str
     def _listar_lembretes(con, agora: datetime) -> dict:
         leitura = banco.ultima_leitura(con)
         if leitura is None:
-            return {"itens": [], "erros": [], "lido_em": None, "desatualizado": True}
+            return {"itens": [], "erros": [], "lido_em": None, "desatualizado": True,
+                    "fuso": fuso.key}
         itens, erros, lido_em = leitura
         feitos = banco.feitos(con)
         hoje = agora.date()
@@ -285,7 +286,7 @@ def criar_app(dados: Path, *, ip_host: str | None = None, usuario_permitido: str
                 "online": item.online, "feito": feito, "proximo_aviso": proximo})
         lido = datetime.fromtimestamp(lido_em, fuso)
         return {"itens": saida, "erros": erros, "lido_em": lido.isoformat(),
-                "desatualizado": agora - lido > DESATUALIZADO}
+                "desatualizado": agora - lido > DESATUALIZADO, "fuso": fuso.key}
 
     def _marcar_feito(con, item_id: str, agora: datetime) -> bool:
         leitura = banco.ultima_leitura(con)
