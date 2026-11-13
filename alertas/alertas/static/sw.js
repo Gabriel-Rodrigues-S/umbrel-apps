@@ -79,16 +79,18 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   const dados = event.notification.data;
   const destino = dados && dados.tipo === "lembrete" ? "/#lembretes" : "/";
+  // janela já aberta: "/" não força a aba, então vai explícito para o Servidor
+  const destinoAberta = destino === "/" ? "/#servidor" : destino;
   event.notification.close();
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((janelas) => {
       for (const j of janelas) {
         if (!("focus" in j)) continue;
-        // janela já aberta: traz para frente e, se for lembrete, leva para a aba certa
+        // janela já aberta: traz para frente e leva para a aba certa
         return j.focus().then((w) => {
           const janela = w || j;
-          if (destino === "/" || !("navigate" in janela)) return janela;
-          return janela.navigate(destino).catch(() => janela);
+          if (!("navigate" in janela)) return janela;
+          return janela.navigate(destinoAberta).catch(() => janela);
         });
       }
       return self.clients.openWindow(destino);

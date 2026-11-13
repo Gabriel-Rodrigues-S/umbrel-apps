@@ -128,7 +128,7 @@ test("tocar num lembrete abre a aba de lembretes; os outros abrem a raiz", async
   assert.deepEqual(abertas, ["/#lembretes", "/", "/"]);
 });
 
-test("com o app já aberto: foca a janela e leva o lembrete para a aba certa", async () => {
+test("com o app já aberto: foca a janela e leva para a aba certa (lembretes ou servidor)", async () => {
   const visitas = [];
   const janela = {
     focus: async () => janela,
@@ -137,6 +137,17 @@ test("com o app já aberto: foca a janela e leva o lembrete para a aba certa", a
   const { handlers, abertas } = carregarTudo([janela]);
   await tocar(handlers, { tipo: "lembrete" });
   await tocar(handlers, { tipo: "servidor" });
-  assert.deepEqual(visitas, ["/#lembretes"]);
+  assert.deepEqual(visitas, ["/#lembretes", "/#servidor"]);
   assert.deepEqual(abertas, []);
+});
+
+test("janela sem navigate ou com navigate recusado: só foca, sem erro", async () => {
+  const semNavegar = { focus: async () => semNavegar };
+  const recusa = { focus: async () => recusa, navigate: async () => { throw new Error("recusado"); } };
+  for (const janela of [semNavegar, recusa]) {
+    const { handlers, abertas } = carregarTudo([janela]);
+    await tocar(handlers, { tipo: "servidor" });
+    await tocar(handlers, { tipo: "lembrete" });
+    assert.deepEqual(abertas, []);
+  }
 });

@@ -16,7 +16,7 @@ const $ = (id) => document.getElementById(id);
 const estado = { alertas: [], tentou: false, falhou: false, notificacoes: false };
 // Lembretes: "emVoo" guarda o feito pedido de cada item enquanto o POST/DELETE não responde,
 // para um recarregamento no meio do caminho não desfazer a atualização otimista.
-const lem = { dados: null, tentou: false, falhou: false, emVoo: new Map(), falha: "", fuso: FUSO_PADRAO };
+const lem = { dados: null, tentou: false, falhou: false, emVoo: new Map(), falha: "", fuso: FUSO_PADRAO, chaveErros: null };
 const pedidos = sequenciador();
 
 // ---------- API ----------
@@ -165,17 +165,24 @@ function desenharLembretes() {
   $("l-falha").hidden = !lem.falha;
 
   $("l-erros").hidden = erros.length === 0;
-  $("l-erros-titulo").textContent = tituloErros(erros.length);
-  $("l-erros-texto").textContent = textoErros(erros.length);
-  $("l-erros-linhas").replaceChildren(...erros.map((linha) => {
-    const el = document.createElement("span");
-    el.className = "mono";
-    el.textContent = String(linha);
-    return el;
-  }));
+  // O cartão é role="alert": só reconstrói quando o conteúdo muda, senão o leitor de tela repete o aviso a cada minuto.
+  const chaveErros = erros.map(String).join("\n");
+  if (lem.chaveErros !== chaveErros) {
+    lem.chaveErros = chaveErros;
+    $("l-erros-titulo").textContent = tituloErros(erros.length);
+    $("l-erros-texto").textContent = textoErros(erros.length);
+    $("l-erros-linhas").replaceChildren(...erros.map((linha) => {
+      const el = document.createElement("span");
+      el.className = "mono";
+      el.textContent = String(linha);
+      return el;
+    }));
+  }
 
-  $("l-desatualizado").hidden = !d || !d.desatualizado;
-  $("l-desatualizado").textContent = d ? textoDesatualizado(d.lido_em, agora, FUSO) : "";
+  // Nota nunca lida: só o subtítulo "Ainda sem ler a nota" (a faixa repetiria a mesma frase).
+  const faixa = !!d && d.desatualizado && !!d.lido_em;
+  $("l-desatualizado").hidden = !faixa;
+  $("l-desatualizado").textContent = faixa ? textoDesatualizado(d.lido_em, agora, FUSO) : "";
 
   // Lista vazia só depois de um carregamento que deu certo, com a nota já lida e sem linhas com erro
   // (nota nunca lida: só a faixa "Ainda sem ler a nota").
@@ -185,9 +192,16 @@ function desenharLembretes() {
   const secoes = secoesLembretes(itens, hoje);
   $("l-hoje-titulo").textContent = `Hoje · ${rotuloDia(hoje)}`;
   $("l-hoje-nada").hidden = secoes.hoje.length > 0;
+  const lista = $("l-lista");
+  const focoId = lista.contains(document.activeElement) ? document.activeElement.dataset.id : undefined;
   $("l-hoje").replaceChildren(...secoes.hoje.map((i) => itemLembrete(i, hoje, agora)));
   $("l-proximos").replaceChildren(...secoes.proximos.map((i) => itemLembrete(i, hoje, agora)));
   $("l-proximos-titulo").hidden = secoes.proximos.length === 0;
+  // A lista foi refeita: devolve o foco ao botão do mesmo item (Feito ou Desfazer, o que estiver à mostra).
+  if (focoId !== undefined) {
+    const botoes = [...lista.querySelectorAll(".botao-feito, .botao-desfazer")];
+    botoes.find((b) => b.dataset.id === focoId && !b.hidden && !b.disabled)?.focus();
+  }
 }
 
 let sequencia = 0;
@@ -210,6 +224,7 @@ function itemLembrete(item, hoje, agora) {
   feito.hidden = item.feito;
   desfazer.hidden = !item.feito;
   for (const b of [feito, desfazer]) {
+    b.dataset.id = String(item.id);
     b.setAttribute("aria-describedby", id);
     b.disabled = emVoo;
   }
@@ -342,7 +357,7 @@ async function registrarServiceWorker() {
 
 function iniciar() {
   $("atualizar").addEventListener("click", carregarAlertas);
-  $("l-atualizar").addEventListener("click", carregarLembretes);
+  $("l-atualizar").addEventListener("click", () => carregarLembretes());
   $("ativar").addEventListener("click", ativarNotificacoes);
   $("agora-nao").addEventListener("click", (e) => {
     e.preventDefault();
