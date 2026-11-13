@@ -10,8 +10,10 @@ import logging
 import os
 from contextlib import asynccontextmanager
 from functools import partial
+from datetime import datetime, time as hora_do_dia, timedelta
 from pathlib import Path
-from typing import Literal
+from typing import Callable, Literal
+from zoneinfo import ZoneInfo
 
 import anyio
 from fastapi import BackgroundTasks, FastAPI, Request
@@ -22,7 +24,10 @@ from pydantic import BaseModel, ConfigDict, Field, StrictStr, ValidationError, f
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import banco, push
+from .gateway_cliente import gateway_de_config
 from .identidade import gateway_do_conteiner, usuario_confiavel
+from .lembretes.laco import Laco
+from .lembretes.regras import avisos
 from .remetentes import Remetentes
 
 log = logging.getLogger("alertas")
@@ -44,6 +49,8 @@ LIMITE_CORPO = 64 * 1024
 JANELA_DESCONHECIDO = 600  # no máximo 1 alerta de remetente desconhecido a cada 10 min
 INTERVALO_LIMPEZA = 86400
 RETENCAO_DIAS = 365
+DESATUALIZADO = timedelta(hours=2)
+FUSO_PADRAO = "America/Manaus"
 
 
 class NovoAlerta(BaseModel):
@@ -91,8 +98,14 @@ def _erro(status: int, msg: str, **kw) -> JSONResponse:
 
 
 def criar_app(dados: Path, *, ip_host: str | None = None, usuario_permitido: str | None = None,
-              enviar_push=None) -> FastAPI:
+              enviar_push=None, enviar_lembrete=None, fuso: ZoneInfo | None = None,
+              iniciar_laco: bool = True, relogio: Callable[[], datetime] | None = None) -> FastAPI:
     dados = Path(dados)
+    if fuso is None:
+        fuso = ZoneInfo(os.environ.get("FUSO", FUSO_PADRAO))
+    if relogio is None:
+        def relogio() -> datetime:
+            return datetime.now(fuso)
     if ip_host is None:
         ip_host = gateway_do_conteiner()
     if not ip_host:
@@ -115,7 +128,9 @@ def criar_app(dados: Path, *, ip_host: str | None = None, usuario_permitido: str
             con.close()
 
     def push_padrao(gravidade: str) -> None:
-        mensagem = push.mensagem_servidor(gravidade)
+        enviar_mensagem(push.mensagem_servidor(gravidade))
+
+    def enviar_mensagem(mensagem: dict | None) -> None:
         if mensagem is None:
             return
         try:
@@ -126,12 +141,23 @@ def criar_app(dados: Path, *, ip_host: str | None = None, usuario_permitido: str
         com_banco(push.enviar_todos, mensagem, k, host=ler_config(dados).get("host"))
 
     enviar = enviar_push or push_padrao
+    enviar_do_lembrete = enviar_lembrete or enviar_mensagem
 
     def enviar_seguro(gravidade: str) -> None:
         try:
             enviar(gravidade)
         except Exception as e:
             log.warning("push falhou (%s)", type(e).__name__)
+
+    def alerta_servidor(titulo: str, detalhes: str) -> None:
+        com_banco(banco.inserir, "lembretes", "normal", titulo, detalhes)
+        enviar_seguro("normal")
+
+    laco = Laco(
+        com_banco=com_banco,
+        gateway=lambda: gateway_de_config(dados / "config" / "lembretes.json",
+                                          permitidas=frozenset({"ler"})),
+        fuso=fuso, enviar_lembrete=enviar_do_lembrete, alerta_servidor=alerta_servidor)
 
     async def limpeza_diaria():
         while True:
@@ -147,11 +173,14 @@ def criar_app(dados: Path, *, ip_host: str | None = None, usuario_permitido: str
     async def ciclo(app):
         # cria o banco e liga o WAL antes de qualquer pedido ou da limpeza
         await anyio.to_thread.run_sync(partial(com_banco, lambda con: None))
-        tarefa = asyncio.create_task(limpeza_diaria())
+        tarefas = [asyncio.create_task(limpeza_diaria())]
+        if iniciar_laco:
+            tarefas.append(asyncio.create_task(laco.rodar()))
         try:
             yield
         finally:
-            tarefa.cancel()
+            for t in tarefas:
+                t.cancel()
 
     app = FastAPI(lifespan=ciclo, docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -231,6 +260,54 @@ def criar_app(dados: Path, *, ip_host: str | None = None, usuario_permitido: str
     def inscrever(sub: Inscricao):
         com_banco(banco.salvar_inscricao, sub.model_dump())
         return {"ok": True}
+
+    def _listar_lembretes(con, agora: datetime) -> dict:
+        leitura = banco.ultima_leitura(con)
+        if leitura is None:
+            return {"itens": [], "erros": [], "lido_em": None, "desatualizado": True}
+        itens, erros, lido_em = leitura
+        feitos = banco.feitos(con)
+        hoje = agora.date()
+        saida = []
+        for item in sorted((i for i in itens if i.data >= hoje),
+                           key=lambda i: (i.data, i.hora or hora_do_dia.min)):
+            feito = item.id in feitos
+            proximo = None
+            if not feito:
+                futuros = [a.momento for a in avisos(item, fuso)
+                           if a.momento > agora and not banco.ja_enviado(con, a.chave)]
+                proximo = min(futuros).isoformat() if futuros else None
+            saida.append({
+                "id": item.id, "data": item.data.isoformat(),
+                "hora": item.hora.strftime("%H:%M") if item.hora else None,
+                "periodo": item.periodo, "texto": item.texto, "importante": item.importante,
+                "online": item.online, "feito": feito, "proximo_aviso": proximo})
+        lido = datetime.fromtimestamp(lido_em, fuso)
+        return {"itens": saida, "erros": erros, "lido_em": lido.isoformat(),
+                "desatualizado": agora - lido > DESATUALIZADO}
+
+    def _marcar_feito(con, item_id: str, agora: datetime) -> bool:
+        leitura = banco.ultima_leitura(con)
+        if leitura is None or item_id not in {i.id for i in leitura[0]}:
+            return False
+        banco.marcar_feito(con, item_id, agora.timestamp())
+        return True
+
+    @app.get("/api/lembretes")
+    def lembretes():
+        return com_banco(_listar_lembretes, relogio().astimezone(fuso))
+
+    @app.post("/api/lembretes/{item_id}/feito")
+    def lembrete_feito(item_id: str):
+        if not com_banco(_marcar_feito, item_id, relogio()):
+            return _erro(404, "não encontrado")
+        return Response(status_code=204)
+
+    @app.delete("/api/lembretes/{item_id}/feito")
+    def lembrete_desfazer(item_id: str):
+        if not laco.desfazer(item_id, relogio()):
+            return _erro(404, "não encontrado")
+        return Response(status_code=204)
 
     # Interface (PWA). Tudo passa pelo middleware de identidade, inclusive /static, sw.js e manifest.
     @app.get("/")
