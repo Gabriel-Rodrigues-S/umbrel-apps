@@ -172,3 +172,11 @@ async def test_desfazer_depois_das_8h_nao_envia_o_8h(dados, relogio):
     finally:
         con.close()
     assert enviados == []
+
+
+async def test_app_com_laco_liga_e_desliga_limpo(dados):
+    app = criar_app(dados, ip_host=IP_HOST, usuario_permitido=GABRIEL, iniciar_laco=True)
+    async with LifespanManager(app):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+            r = await c.get("/saude")
+            assert r.status_code == 200

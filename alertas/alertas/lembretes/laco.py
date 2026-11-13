@@ -26,6 +26,7 @@ DESATUALIZADO = timedelta(hours=2)
 ATRASO_MAXIMO = timedelta(minutes=30)
 RETENCAO = timedelta(days=7)
 ERRO_NOTA_INTEIRA = "<nota inteira>"
+HORA_MINIMA_ERRO = 8  # h locais: antes disso o aviso de linha ilegível espera
 
 TITULO_DESATUALIZADO = "Lembretes desatualizados"
 DETALHES_DESATUALIZADO = ("Faz mais de 2 horas que o app não consegue ler a nota Lembretes pelo gateway. "
@@ -60,6 +61,7 @@ class Laco:
         # base do prazo de 2 h: última leitura boa deste processo, ou o primeiro tique
         self._base_desatualizado: datetime | None = None
         self._alertou_episodio = False
+        self._avisou_sem_config = False
         self._ultima_limpeza: date | None = None
 
     async def _db(self, fn, *args, **kw):
@@ -129,8 +131,13 @@ class Laco:
         self._ultima_tentativa = agora
         gw = self._gateway()
         if gw is None:
-            log.warning("lembretes: gateway não configurado")
+            # ainda não configurado não é "gateway fora": não corre o prazo das 2 h
+            self._base_desatualizado = agora
+            if not self._avisou_sem_config:
+                self._avisou_sem_config = True
+                log.warning("lembretes: gateway não configurado")
             return
+        self._avisou_sem_config = False
         try:
             md = await gw.chamar("ler", {"caminho": CAMINHO})
         except ErroGateway:
@@ -166,7 +173,10 @@ class Laco:
         leitura = await self._db(_leitura)
         if not leitura:
             return
-        hoje = agora.astimezone(self._fuso).date()
+        local = agora.astimezone(self._fuso)
+        if local.hour < HORA_MINIMA_ERRO:
+            return  # sem push de madrugada; sai a partir das 08:00
+        hoje = local.date()
         for linha in leitura[1]:
             chave = _chave_erro(hoje, linha)
             if await self._db(banco.erro_ja_avisado, chave):

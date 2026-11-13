@@ -129,3 +129,14 @@ def test_id_muda_com_texto_e_data():
 
 def test_limpar():
     assert limpar("⚠️ **A** [[B]] [[C|D]]  🌐 e") == "A B D e"
+
+
+def test_alerta_sem_seletor_de_emoji_tambem_vale():
+    from alertas.lembretes.nota import limpar
+    r = interpretar(nota("| Qua 25/11/2026 | — | \u26a0 Defesa | |"))
+    assert r.erros == []
+    (i,) = r.itens
+    assert i.importante is True
+    assert i.texto == "Defesa"
+    assert limpar("\u26a0 Defesa") == "Defesa"
+    assert limpar("\u26a0\ufe0f Defesa") == "Defesa"

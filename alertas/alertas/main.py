@@ -181,6 +181,7 @@ def criar_app(dados: Path, *, ip_host: str | None = None, usuario_permitido: str
         finally:
             for t in tarefas:
                 t.cancel()
+            await asyncio.gather(*tarefas, return_exceptions=True)
 
     app = FastAPI(lifespan=ciclo, docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -331,4 +332,7 @@ def criar_app(dados: Path, *, ip_host: str | None = None, usuario_permitido: str
 
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+# sem linhas de requisição nem trechos de payload nos logs
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("mcp").setLevel(logging.WARNING)
 app = criar_app(Path(os.environ.get("DADOS_DIR", "/app/data")))

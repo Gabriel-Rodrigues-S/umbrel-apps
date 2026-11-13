@@ -167,11 +167,23 @@ async def test_gateway_fora_usa_ultima_leitura_e_alerta_em_2h(amb):
 async def test_linha_ruim_um_push_por_dia(tmp_path):
     a = Ambiente(tmp_path, nota(RUIM))
     l = a.laco()
-    await l.passo(em(7))
-    await l.passo(em(7, 10))
+    await l.passo(em(8))
+    await l.passo(em(8, 10))
     assert a.enviados == [ERRO_LINHA]
-    await l.passo(em(7, dia=DIA + timedelta(days=1)))
+    await l.passo(em(8, dia=DIA + timedelta(days=1)))
     assert a.enviados == [ERRO_LINHA, ERRO_LINHA]
+
+
+async def test_linha_ruim_nao_manda_push_de_madrugada(tmp_path):
+    a = Ambiente(tmp_path, nota(RUIM))
+    l = a.laco()
+    await l.passo(em(0, 1))
+    await l.passo(em(7, 59))
+    assert a.enviados == []
+    await l.passo(em(8))
+    assert a.enviados == [ERRO_LINHA]
+    await l.passo(em(15))
+    assert a.enviados == [ERRO_LINHA]
 
 
 async def test_item_que_some_para_de_avisar(amb):
@@ -240,15 +252,44 @@ async def test_le_so_a_nota_com_a_ferramenta_ler_a_cada_5_min(amb):
     assert len(amb.gw.chamadas) == 2
 
 
-async def test_sem_gateway_configurado_alerta_em_2h_desde_o_inicio(amb):
+async def test_sem_gateway_configurado_nunca_alerta_e_loga_uma_vez(amb, caplog):
+    amb.sem_gateway = True
+    l = amb.laco()
+    with caplog.at_level(logging.WARNING, logger="alertas.lembretes"):
+        for h in range(24):
+            for m in (0, 30):
+                await l.passo(em(h, m))
+    assert amb.alertas == []
+    assert amb.enviados == []
+    assert [r.getMessage() for r in caplog.records].count("lembretes: gateway não configurado") == 1
+
+
+async def test_config_que_aparece_depois_le_normalmente(amb, caplog):
     amb.sem_gateway = True
     l = amb.laco()
     await l.passo(em(6))
-    await l.passo(em(8))
+    await l.passo(em(9))
+    amb.sem_gateway = False
+    await l.passo(em(9, 10))
+    assert amb.gw.chamadas
     assert amb.alertas == []
-    await l.passo(em(8, 1))
+    # gateway configurado que falha ainda alerta depois de 2 h
+    amb.gw.falhar = True
+    await l.passo(em(11, 11))
+    await l.passo(em(11, 16))
     assert len(amb.alertas) == 1
-    assert amb.enviados == []
+
+
+async def test_aviso_de_config_ausente_repete_apos_config_sumir(amb, caplog):
+    l = amb.laco()
+    with caplog.at_level(logging.WARNING, logger="alertas.lembretes"):
+        amb.sem_gateway = True
+        await l.passo(em(6))
+        amb.sem_gateway = False
+        await l.passo(em(7))
+        amb.sem_gateway = True
+        await l.passo(em(8))
+    assert [r.getMessage() for r in caplog.records].count("lembretes: gateway não configurado") == 2
 
 
 async def test_nota_invalida_avisa_e_mantem_itens(amb):
@@ -256,7 +297,7 @@ async def test_nota_invalida_avisa_e_mantem_itens(amb):
     await l.passo(em(7))
     amb.gw.texto = "nota sem a seção"
     await l.passo(em(7, 5))
-    assert amb.enviados == [ERRO_LINHA]
+    assert amb.enviados == []  # madrugada: o aviso da linha espera as 08:00
     itens, erros, _ = amb.com_banco(banco.ultima_leitura)
     assert [i.texto for i in itens] == ["Comprar pão"] and erros == ["<nota inteira>"]
     await l.passo(em(8))

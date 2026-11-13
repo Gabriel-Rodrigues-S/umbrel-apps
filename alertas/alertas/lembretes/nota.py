@@ -23,7 +23,7 @@ _PERIODOS: dict[str, Periodo] = {
 }
 _VAZIOS = ("", "—", "-")
 _WIKILINK = re.compile(r"\[\[([^\]|\\]*)(?:\\?\|([^\]]*))?\]\]")
-_ALERTA = re.compile("⚠️?")
+_ALERTA = re.compile("\u26a0\ufe0f?")
 
 
 class NotaInvalida(Exception):
@@ -144,7 +144,7 @@ def _item(celulas: list[str]) -> Item:
 
 def interpretar(md: str) -> Leitura:
     """Lê a tabela da seção `## Próximos`."""
-    tabela = [l.strip() for l in _secao_proximos(md) if l.strip().startswith("|")]
+    tabela = [ln.strip() for ln in _secao_proximos(md) if ln.strip().startswith("|")]
     if not tabela:
         raise NotaInvalida("tabela ausente em '## Próximos'")
     if len(_colunas(tabela[0])) != _COLUNAS:
