@@ -38,6 +38,8 @@ def _tipos(item: Item) -> list[Tipo]:
         base: list[Tipo] = ["vespera", "8h", "periodo"]
     elif item.periodo == "tarde":
         base = ["8h", "12h", "periodo"]
+        if item.importante:
+            base.insert(0, "vespera")
     elif item.periodo == "noite":
         base = ["8h", "12h", "17h", "periodo"]
         if item.importante:
@@ -90,12 +92,14 @@ def avisos(item: Item, fuso: ZoneInfo) -> list[Aviso]:
             momento = em(item.data - timedelta(days=1), _FIXOS["vespera"])
         elif tipo in _FIXOS:
             momento = em(item.data, _FIXOS[tipo])
-        elif tipo == "periodo":
-            momento = evento  # type: ignore[assignment]
-        elif tipo == "1h":
-            momento = evento - timedelta(hours=1)  # type: ignore[operator]
         else:
-            momento = evento - timedelta(minutes=5)  # type: ignore[operator]
+            assert evento is not None
+            if tipo == "periodo":
+                momento = evento
+            elif tipo == "1h":
+                momento = evento - timedelta(hours=1)
+            else:
+                momento = evento - timedelta(minutes=5)
         if evento is not None and tipo != "periodo":
             if item.hora is not None and momento >= evento:
                 continue

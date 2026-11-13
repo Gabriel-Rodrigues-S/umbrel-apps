@@ -1,4 +1,4 @@
-from datetime import date, time
+from datetime import date, time, timedelta
 from zoneinfo import ZoneInfo
 
 from alertas.lembretes.nota import Item
@@ -85,9 +85,20 @@ def test_periodo_tarde():
 
 
 def test_madri_horario_de_verao():
-    from datetime import timedelta
     fuso = ZoneInfo("Europe/Madrid")
     av = avisos(item(data=date(2026, 3, 29)), fuso)
     assert av[0].tipo == "8h"
     assert av[0].momento.hour == 8
     assert av[0].momento.utcoffset() == timedelta(hours=2)
+
+
+def test_periodo_tarde_importante():
+    av = avisos(item(periodo="tarde", texto="X", importante=True), MANAUS)
+    assert [a.tipo for a in av] == ["vespera", "8h", "periodo"]
+    assert (av[0].momento.day, av[0].momento.hour) == (19, 21)
+    assert av[0].corpo == "Amanhã à tarde: X"
+
+
+def test_periodo_manha_importante():
+    av = avisos(item(periodo="manha", texto="X", importante=True), MANAUS)
+    assert [a.tipo for a in av] == ["vespera", "periodo"]
