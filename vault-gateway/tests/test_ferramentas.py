@@ -11,7 +11,7 @@ from vault_gateway.ferramentas import (
 
 def test_listar_esconde_excluidos(vault):
     nomes = [i["nome"] for i in listar(vault)]
-    assert ".obsidian" not in nomes and "a.pdf" not in nomes and "Referências" in nomes
+    assert ".obsidian" not in nomes and "a.mp3" not in nomes and "Referências" in nomes
     assert nomes == sorted(nomes)
 
 
@@ -63,7 +63,7 @@ def test_ler_pasta_e_nao_encontrado(vault):
 
 
 def test_ler_negados(vault):
-    for rel in ("../fora.md", "link-arquivo-fora.md", ".obsidian/x.json", "a.pdf"):
+    for rel in ("../fora.md", "link-arquivo-fora.md", ".obsidian/x.json", "a.mp3"):
         with pytest.raises(Negado):
             ler(vault, rel)
 
@@ -118,8 +118,8 @@ def test_buscar_caminho_relativo_nfc_com_barra(vault):
 
 
 def test_buscar_ignora_extensao_binaria(vault):
-    (vault / "a.pdf").write_text("nota")
-    assert "a.pdf" not in [x["caminho"] for x in buscar(vault, "nota")]
+    (vault / "a.mp3").write_text("nota")
+    assert "a.mp3" not in [x["caminho"] for x in buscar(vault, "nota")]
 
 
 def test_recentes_ordem_decrescente(vault):
@@ -142,5 +142,5 @@ def test_recentes_mais_novo_primeiro_n_e_iso(vault):
 def test_recentes_so_visiveis(vault):
     caminhos = [x["caminho"] for x in recentes(vault, 100)]
     assert not any(c.startswith((".obsidian", ".git", "link-")) for c in caminhos)
-    assert "a.pdf" not in caminhos and "atalho-obsidian.json" not in caminhos
+    assert "a.mp3" not in caminhos and "atalho-obsidian.json" not in caminhos
     assert "Referências/Nota com acento.md" in caminhos

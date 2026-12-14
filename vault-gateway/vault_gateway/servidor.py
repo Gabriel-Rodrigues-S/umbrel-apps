@@ -17,20 +17,21 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.server.fastmcp.server import StreamableHTTPASGIApp
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.server.fastmcp.utilities.types import Image
 from mcp.types import CallToolResult, TextContent
 from pydantic import ValidationError
 from starlette.applications import Starlette
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import auditoria, ferramentas
+from . import anexos, auditoria, ferramentas
 from .avisos import Avisos, avisos_de_config
 from .caminhos import Negado
 from .inbox import Inbox, InboxNegada
 from .rajada import Rajada
 from .tokens import Tokens
 
-NOMES = ("listar", "ler", "buscar", "recentes", "criar_nota")
+NOMES = ("listar", "ler", "buscar", "recentes", "ler_anexo", "ver_pagina_pdf", "criar_nota")
 INTERVALO_REENVIO_S = 60
 HORA_RESUMO = 8
 MAX_ALVO_LOG = 300
@@ -47,6 +48,13 @@ MENSAGENS_INBOX = {
     "sem_permissao": "Acesso negado.",
     "argumentos_invalidos": "Argumentos inválidos.",
 }
+DESCRICAO_LER_ANEXO = (
+    "Lê o texto de um anexo do vault (PDF ou Word .docx). Em PDF, 'paginas' escolhe o trecho: "
+    "'3' ou '2-5' (até 20 páginas por chamada; vazio = começo). Para ver assinatura, tabela ou "
+    "figura de uma página, use ver_pagina_pdf.")
+DESCRICAO_VER_PAGINA = (
+    "Devolve a imagem de uma página de um PDF do vault (1 = primeira), para ver o que o texto "
+    "não mostra: assinaturas, carimbos, tabelas, figuras ou páginas escaneadas.")
 DESCRICAO_CRIAR_NOTA = (
     "Grava uma nota NOVA na Inbox do vault; não edita nem sobrescreve. 'nome' é só o nome do "
     "arquivo .md, sem pastas. A nota entra no vault quando o PC do Gabriel a buscar "
@@ -306,6 +314,18 @@ def criar_app(raiz: Path, dados: Path, *, tokens: Tokens | None = None, avisos=N
             registrar(cliente=cliente, ferramenta=ferramenta, alvo=alvo,
                       resultado="permitida", motivo=None)
             raise _ErroNeutro("Não encontrado.") from None
+        except ferramentas.EhAnexo:
+            registrar(cliente=cliente, ferramenta=ferramenta, alvo=alvo,
+                      resultado="permitida", motivo=None)
+            raise _ErroNeutro("Este arquivo é um anexo (PDF ou Word): use ler_anexo.") from None
+        except anexos.NaoEhAnexo:
+            registrar(cliente=cliente, ferramenta=ferramenta, alvo=alvo,
+                      resultado="permitida", motivo=None)
+            raise _ErroNeutro("Não é um anexo PDF/Word (para notas de texto, use ler).") from None
+        except (anexos.AnexoIlegivel, anexos.PaginaInvalida) as e:
+            registrar(cliente=cliente, ferramenta=ferramenta, alvo=alvo,
+                      resultado="permitida", motivo=None)
+            raise _ErroNeutro(str(e)) from None
         except ferramentas.NaoLegivel:
             registrar(cliente=cliente, ferramenta=ferramenta, alvo=alvo,
                       resultado="permitida", motivo=None)
@@ -316,7 +336,7 @@ def criar_app(raiz: Path, dados: Path, *, tokens: Tokens | None = None, avisos=N
         registrar(cliente=cliente, ferramenta=ferramenta, alvo=alvo,
                   resultado="permitida", motivo=None,
                   bytes_=bytes_de(resultado) if bytes_de else None)
-        if bytes_de:  # criar_nota: o chamador monta a resposta
+        if bytes_de:  # criar_nota e anexos: o chamador monta a resposta
             return resultado
         return resultado if isinstance(resultado, str) else _json(resultado)
 
@@ -326,8 +346,9 @@ def criar_app(raiz: Path, dados: Path, *, tokens: Tokens | None = None, avisos=N
 
     mcp = _MCPGateway(
         "vault-gateway",
-        instructions=("Leitura de um vault Obsidian. criar_nota só cria notas novas na Inbox; "
-                      "não edita nem apaga."),
+        instructions=("Leitura de um vault Obsidian. Notas de texto: ler. Anexos PDF e Word: "
+                      "ler_anexo (texto) e ver_pagina_pdf (imagem da página). criar_nota só cria "
+                      "notas novas na Inbox; não edita nem apaga."),
         stateless_http=True,
         json_response=True,
         log_level="WARNING",
@@ -358,6 +379,18 @@ def criar_app(raiz: Path, dados: Path, *, tokens: Tokens | None = None, avisos=N
     async def recentes(n: int = 20) -> str:
         n = max(1, min(100, n))
         return await rodar("recentes", str(n), lambda: ferramentas.recentes(raiz, n))
+
+    @mcp.tool(name="ler_anexo", description=DESCRICAO_LER_ANEXO, structured_output=False)
+    async def ler_anexo(caminho: str, paginas: str = "") -> str:
+        alvo = f"{caminho} [{paginas}]" if paginas else caminho
+        return await rodar("ler_anexo", alvo, lambda: anexos.ler_anexo(raiz, caminho, paginas),
+                           lambda r: len(r.encode("utf-8", "replace")))
+
+    @mcp.tool(name="ver_pagina_pdf", description=DESCRICAO_VER_PAGINA, structured_output=False)
+    async def ver_pagina_pdf(caminho: str, pagina: int = 1) -> Image:
+        jpeg = await rodar("ver_pagina_pdf", f"{caminho} [{pagina}]",
+                           lambda: anexos.ver_pagina_pdf(raiz, caminho, pagina), len)
+        return Image(data=jpeg, format="jpeg")
 
     @mcp.tool(name="criar_nota", description=DESCRICAO_CRIAR_NOTA, structured_output=False)
     async def criar_nota(nome: str, conteudo: str) -> str:

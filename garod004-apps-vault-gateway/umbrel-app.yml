@@ -4,12 +4,13 @@ name: Gateway do Vault
 tagline: Acesso somente leitura a uma cópia de notas, com Inbox para notas novas e auditoria de cada acesso
 icon: https://raw.githubusercontent.com/Gabriel-Rodrigues-S/umbrel-apps/main/garod004-apps-vault-gateway/icon.svg
 category: developer
-version: '1.1.0'
+version: '1.2.0'
 port: 8440
 description: >-
   Mantém no servidor uma cópia somente leitura de um cofre de notas (sincronizada em modo só
-  download) e a expõe a clientes autorizados por um conector MCP com quatro ferramentas de
-  consulta (listar, ler, buscar e recentes) e uma quinta, criar_nota, que só cria notas novas
+  download) e a expõe a clientes autorizados por um conector MCP com ferramentas de
+  consulta (listar, ler, buscar, recentes e, para anexos PDF e Word, ler_anexo e
+  ver_pagina_pdf) e mais uma, criar_nota, que só cria notas novas
   numa pasta de espera fora do cofre, que continua somente leitura. Cada cliente usa o próprio token, que pode ser
   revogado a qualquer momento sem reiniciar o app. Todo acesso é registrado em um log de
   auditoria e tentativas negadas ou fora do padrão geram avisos para o app Alertas.
@@ -26,6 +27,10 @@ path: ''
 defaultUsername: ''
 defaultPassword: ''
 releaseNotes: >-
+  1.2.0: leitura de anexos. Nova ferramenta ler_anexo (texto de PDF, por intervalo de páginas,
+  e de documentos Word .docx) e ver_pagina_pdf (imagem de uma página, para assinaturas, tabelas
+  e figuras). PDFs e .docx passam a aparecer em listar e recentes; a busca continua só em texto.
+  O cofre continua somente leitura.
   1.1.0: ferramenta criar_nota (Inbox), que cria apenas notas novas numa pasta de espera, com
   limites de tamanho e de quantidade, sem sobrescrever nada; o cofre continua somente leitura.
   Nova pasta data/inbox e permissão em config/inbox.json (sem ele ninguém escreve).

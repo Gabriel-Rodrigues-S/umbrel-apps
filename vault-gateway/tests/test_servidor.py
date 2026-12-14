@@ -130,9 +130,9 @@ async def test_sem_token_401_e_registrado(cliente, dados):
     assert reg["motivo"] == "token_ausente" and reg["resultado"] == "negada"
 
 
-async def test_token_valido_lista_5_ferramentas(cliente_autenticado):
+async def test_token_valido_lista_7_ferramentas(cliente_autenticado):
     nomes = {t["name"] for t in await listar_ferramentas(cliente_autenticado)}
-    assert nomes == {"listar", "ler", "buscar", "recentes", "criar_nota"}
+    assert nomes == {"listar", "ler", "buscar", "recentes", "ler_anexo", "ver_pagina_pdf", "criar_nota"}
 
 
 async def test_token_valido_fora_do_vault_gera_aviso_grave(cliente_autenticado, avisos_falsos, app, dados):
@@ -180,7 +180,7 @@ async def test_token_invalido_registrado_sem_o_token(cliente, dados):
 async def test_barra_final_funciona_sem_redirecionar(cliente_autenticado):
     r = await cliente_autenticado.post("/mcp/", json=rpc("tools/list"))
     assert r.status_code == 200
-    assert len(r.json()["result"]["tools"]) == 5
+    assert len(r.json()["result"]["tools"]) == 7
 
 
 async def test_barra_final_sem_token_401(cliente):
@@ -512,3 +512,47 @@ async def test_limpeza_ao_iniciar(vault, dados, token, avisos_falsos):
     async with LifespanManager(app):
         pass
     assert not velho.exists()
+
+
+# --- anexos (PDF e Word) ---
+
+@pytest.fixture
+def vault_com_pdf(vault):
+    from tests.test_anexos import pdf_com_paginas
+    (vault / "tcc.pdf").write_bytes(pdf_com_paginas(["Resumo do TCC", "Conclusao"]))
+    return vault
+
+
+async def test_ler_anexo_pelo_mcp_registra_log(vault_com_pdf, cliente_autenticado, dados, avisos_falsos, app):
+    res = await chamar(cliente_autenticado, "ler_anexo", {"caminho": "tcc.pdf", "paginas": "2"})
+    assert res["isError"] is False and "Conclusao" in texto(res) and "Resumo" not in texto(res)
+    reg = ultima_linha(dados / "logs/acesso.jsonl")
+    assert (reg["ferramenta"], reg["alvo"], reg["resultado"]) == ("ler_anexo", "tcc.pdf [2]", "permitida")
+    assert reg["bytes"] > 0
+    await esperar(app)
+    assert avisos_falsos.enviados == []
+
+
+async def test_ver_pagina_pdf_devolve_imagem(vault_com_pdf, cliente_autenticado):
+    res = await chamar(cliente_autenticado, "ver_pagina_pdf", {"caminho": "tcc.pdf", "pagina": 1})
+    assert res["isError"] is False
+    assert res["content"][0]["type"] == "image" and res["content"][0]["mimeType"] == "image/jpeg"
+
+
+async def test_ler_em_pdf_orienta_sem_alerta(vault_com_pdf, cliente_autenticado, avisos_falsos, app):
+    res = await chamar(cliente_autenticado, "ler", {"caminho": "tcc.pdf"})
+    assert res["isError"] is True and "ler_anexo" in texto(res)
+    await esperar(app)
+    assert avisos_falsos.enviados == []
+
+
+async def test_pagina_invalida_mensagem_clara(vault_com_pdf, cliente_autenticado):
+    res = await chamar(cliente_autenticado, "ver_pagina_pdf", {"caminho": "tcc.pdf", "pagina": 9})
+    assert res["isError"] is True and texto(res) == "Página inválida: o PDF tem 2 página(s)."
+
+
+async def test_anexo_fora_do_vault_gera_aviso_grave(cliente_autenticado, avisos_falsos, app):
+    res = await chamar(cliente_autenticado, "ler_anexo", {"caminho": "../x.pdf"})
+    assert res["isError"] is True and texto(res) == "Acesso negado."
+    await esperar(app)
+    assert avisos_falsos.enviados[-1]["gravidade"] == "grave"

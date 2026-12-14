@@ -5,7 +5,7 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
-from .caminhos import _EXCLUIDAS_CF, Negado, resolver, visivel
+from .caminhos import _EXCLUIDAS_CF, ANEXOS, EXTENSOES, Negado, resolver, visivel
 
 LIMITE_BYTES = 2 * 1024 * 1024
 TAMANHO_TRECHO = 200
@@ -13,6 +13,10 @@ TAMANHO_TRECHO = 200
 
 class NaoEncontrado(Exception):
     """Caminho inexistente (ou pasta onde se esperava arquivo, e vice-versa)."""
+
+
+class EhAnexo(Exception):
+    """PDF ou Word pedido em 'ler' (o cliente deve usar 'ler_anexo')."""
 
 
 class NaoLegivel(Exception):
@@ -64,6 +68,10 @@ def ler(raiz, caminho: str) -> str:
         raise NaoEncontrado(caminho) from None
     if not real.is_file():
         raise NaoEncontrado(caminho)
+    if Path(caminho).suffix.lower() in ANEXOS:
+        raise EhAnexo(caminho)
+    # texto: pedido e destino real precisam ter extensão de texto (link .md -> .pdf não passa)
+    real = resolver(raiz, caminho, para_ler=True, extensoes=EXTENSOES)
     # abre o Path devolvido pelo resolver (não refaz raiz + relativo)
     return _ler_texto(real, caminho)
 
@@ -105,6 +113,8 @@ def buscar(raiz, texto: str, limite: int = 50) -> list[dict]:
     padrao = re.compile(re.escape(_nfc(texto.strip())), re.IGNORECASE)
     achados = []
     for rel, real in _arquivos(raiz):
+        if Path(rel).suffix.lower() not in EXTENSOES or real.suffix.lower() not in EXTENSOES:
+            continue  # anexos não entram na busca de texto
         try:
             conteudo = _nfc(_ler_texto(real, rel))
         except NaoLegivel:

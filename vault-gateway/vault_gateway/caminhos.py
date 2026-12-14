@@ -4,6 +4,9 @@ import unicodedata
 from pathlib import Path
 
 EXTENSOES = {".md", ".html", ".txt", ".csv", ".json", ".py"}
+# anexos: lidos só pelas ferramentas de anexo (ler_anexo, ver_pagina_pdf), nunca como texto
+ANEXOS = {".pdf", ".docx"}
+VISIVEIS = EXTENSOES | ANEXOS
 PASTAS_EXCLUIDAS = {".obsidian", ".git", ".trash"}
 
 _EXCLUIDAS_CF = {p.casefold() for p in PASTAS_EXCLUIDAS}
@@ -26,8 +29,8 @@ def _tem_pasta_excluida(partes) -> bool:
     return any(p.casefold() in _EXCLUIDAS_CF for p in partes)
 
 
-def _ext_legivel(caminho: Path) -> bool:
-    return caminho.suffix.lower() in EXTENSOES
+def _ext_legivel(caminho: Path, extensoes=VISIVEIS) -> bool:
+    return caminho.suffix.lower() in extensoes
 
 
 def _achar(pasta: Path, nome: str) -> str:
@@ -47,7 +50,7 @@ def _achar(pasta: Path, nome: str) -> str:
     return nome
 
 
-def resolver(raiz: Path, relativo: str, *, para_ler: bool) -> Path:
+def resolver(raiz: Path, relativo: str, *, para_ler: bool, extensoes=VISIVEIS) -> Path:
     raiz_r = Path(raiz).resolve()
     if "\x00" in relativo:
         raise Negado("fora_do_vault")
@@ -78,7 +81,7 @@ def resolver(raiz: Path, relativo: str, *, para_ler: bool) -> Path:
         eh_dir = final.is_dir()
         if not eh_dir and (para_ler or final.is_file()):
             pedido = Path(partes[-1]) if partes else final
-            if not (_ext_legivel(pedido) and _ext_legivel(final)):
+            if not (_ext_legivel(pedido, extensoes) and _ext_legivel(final, extensoes)):
                 raise Negado("excluido")
     except (OSError, RuntimeError):
         raise Negado("fora_do_vault") from None

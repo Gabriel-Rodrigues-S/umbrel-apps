@@ -13,7 +13,7 @@ def vault(tmp_path):
     (raiz / ".obsidian" / "x.json").write_text("{}")
     (raiz / ".git").mkdir()
     (raiz / ".git" / "config").write_text("[core]")
-    (raiz / "a.pdf").write_bytes(b"%PDF")
+    (raiz / "a.mp3").write_bytes(b"ID3")
     # fora do vault
     fora = tmp_path / "fora"
     fora.mkdir()

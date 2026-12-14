@@ -63,14 +63,14 @@ def test_fora_tem_precedencia_sobre_excluido(vault):
     assert e.value.motivo == "fora_do_vault"
 
 
-@pytest.mark.parametrize("rel", [".obsidian/x.json", ".git/config", "a.pdf", ".trash/n.md", "Pasta/.git/x.md"])
+@pytest.mark.parametrize("rel", [".obsidian/x.json", ".git/config", "a.mp3", ".trash/n.md", "Pasta/.git/x.md"])
 def test_excluido(vault, rel):
     with pytest.raises(Negado) as e:
         resolver(vault, rel, para_ler=True)
     assert e.value.motivo == "excluido"
 
 
-@pytest.mark.parametrize("rel", [".Obsidian/x.json", ".GIT/config", "A.PDF", ".TRASH/n.md"])
+@pytest.mark.parametrize("rel", [".Obsidian/x.json", ".GIT/config", "A.MP3", ".TRASH/n.md"])
 def test_variacao_de_caixa_excluida(vault, rel):
     # decisão: exclusão ignora maiúsculas/minúsculas (vault pode vir de FS insensível)
     with pytest.raises(Negado) as e:
@@ -151,7 +151,7 @@ def test_visivel_pasta_comum(vault):
     assert visivel(vault, vault / "Referências")
 
 
-@pytest.mark.parametrize("rel", [".obsidian", ".obsidian/x.json", ".git/config", "a.pdf"])
+@pytest.mark.parametrize("rel", [".obsidian", ".obsidian/x.json", ".git/config", "a.mp3"])
 def test_nao_visivel(vault, rel):
     assert not visivel(vault, vault / rel)
 
