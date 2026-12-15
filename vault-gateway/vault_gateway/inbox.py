@@ -8,8 +8,6 @@ import unicodedata
 from pathlib import Path
 
 MAX_BYTES = 102_400
-MAX_POR_DIA = 5
-JANELA_S = 86_400
 RETENCAO_S = 30 * 86_400
 MAX_NOME = 100
 
@@ -17,7 +15,7 @@ _PERMITIDOS = set(" -_.()")
 
 
 class InboxNegada(Exception):
-    """Negada; motivo: fora_da_inbox, nome_invalido, ja_existe, limite,
+    """Negada; motivo: fora_da_inbox, nome_invalido, ja_existe,
     sem_permissao ou conteudo_invalido."""
 
     def __init__(self, motivo: str):
@@ -101,19 +99,9 @@ class Inbox:
     def _garantir_pastas(self) -> None:
         (self.espera / ".parcial").mkdir(parents=True, exist_ok=True)
 
-    def _recentes(self, agora: float) -> int:
-        n = 0
-        with os.scandir(self.espera) as it:
-            for e in it:
-                if e.name.startswith(".") or not e.is_file(follow_symlinks=False):
-                    continue
-                if e.stat(follow_symlinks=False).st_mtime > agora - JANELA_S:
-                    n += 1
-        return n
-
     def criar(self, cliente: str, nome: str, conteudo: str, agora: float | None = None) -> tuple[str, int]:
-        """Grava a nota nova; devolve (nome gravado, bytes). Nunca sobrescreve."""
-        agora = time.time() if agora is None else agora
+        """Grava a nota nova; devolve (nome gravado, bytes). Nunca sobrescreve.
+        Sem limite de quantidade (retirado em 14/12/2026, a pedido do Gabriel)."""
         if cliente not in clientes_permitidos(self.config):
             raise InboxNegada("sem_permissao")
         nome = validar_nome(nome)
@@ -131,8 +119,6 @@ class Inbox:
             with self._trava:
                 if _chave(nome) in _nomes(self.espera) | _nomes(self.vault / "Inbox"):
                     raise InboxNegada("ja_existe")
-                if self._recentes(agora) >= MAX_POR_DIA:
-                    raise InboxNegada("limite")
                 try:
                     os.link(tmp, final)  # atômico: nunca sobrescreve
                 except FileExistsError:

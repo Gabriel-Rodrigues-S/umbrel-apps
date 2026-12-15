@@ -131,14 +131,9 @@ def test_corrida_mesmo_nome(inbox):
     assert (inbox.espera / NOME).read_text() == vencedoras[0]
 
 
-def test_limite_5_em_24h(inbox):
-    for i in range(5):
-        inbox.criar("claude", f"n{i}.md", "x")
-    assert motivo(inbox.criar, "claude", "n5.md", "x") == "limite"
-    antigo = os.stat(inbox.espera / "n0.md").st_mtime - 86_401
-    for i in range(5):
-        os.utime(inbox.espera / f"n{i}.md", (antigo, antigo))
-    assert inbox.criar("claude", "n5.md", "x") == ("n5.md", 1)
+def test_sem_limite_de_quantidade(inbox):
+    for i in range(30):
+        assert inbox.criar("claude", f"n{i}.md", "x") == (f"n{i}.md", 1)
 
 
 def test_sem_permissao(inbox):

@@ -41,7 +41,6 @@ MAX_FERRAMENTA = 64
 # mensagens ao cliente por motivo de negação da Inbox
 MENSAGENS_INBOX = {
     "ja_existe": "Já existe uma nota com esse nome na Inbox.",
-    "limite": "Limite da Inbox atingido (5 notas por 24 horas).",
     "nome_invalido": "Nome inválido: use só o nome do arquivo .md (letras, números, espaço, - _ . ( )).",
     "fora_da_inbox": "Acesso negado: a nota só pode ser criada na Inbox, sem pastas no nome.",
     "conteudo_invalido": "Conteúdo inválido: texto não vazio, até 100 KB.",

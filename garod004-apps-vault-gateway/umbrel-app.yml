@@ -4,7 +4,7 @@ name: Gateway do Vault
 tagline: Acesso somente leitura a uma cópia de notas, com Inbox para notas novas e auditoria de cada acesso
 icon: https://raw.githubusercontent.com/Gabriel-Rodrigues-S/umbrel-apps/main/garod004-apps-vault-gateway/icon.svg
 category: developer
-version: '1.2.0'
+version: '1.2.1'
 port: 8440
 description: >-
   Mantém no servidor uma cópia somente leitura de um cofre de notas (sincronizada em modo só
@@ -27,6 +27,8 @@ path: ''
 defaultUsername: ''
 defaultPassword: ''
 releaseNotes: >-
+  1.2.1: criar_nota deixa de ter limite de quantidade (antes, 5 notas a cada 24 horas).
+  Os limites de tamanho e a regra de nunca sobrescrever continuam.
   1.2.0: leitura de anexos. Nova ferramenta ler_anexo (texto de PDF, por intervalo de páginas,
   e de documentos Word .docx) e ver_pagina_pdf (imagem de uma página, para assinaturas, tabelas
   e figuras). PDFs e .docx passam a aparecer em listar e recentes; a busca continua só em texto.

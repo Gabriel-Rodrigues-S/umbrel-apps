@@ -115,7 +115,7 @@ Acesso somente leitura, por conector MCP, a uma cópia de notas mantida no servi
   gravar entra na lista, ex.: `["claude", "claude-duet"]`). Sem o arquivo, ou se
   estiver ilegível ou malformado, ninguém escreve; cliente fora da lista recebe `sem_permissao`.
   Regras: só nota nova (nunca sobrescreve, nem com outra caixa ou acentuação decomposta), texto UTF-8 de até
-  100 KB, no máximo 5 notas a cada 24 h, e arquivos com mais de 30 dias são limpos da espera. Toda negada gera
+  100 KB, sem limite de quantidade, e arquivos com mais de 30 dias são limpos da espera. Toda negada gera
   alerta grave e todo sucesso, alerta normal; o conteúdo da nota nunca vai para log nem alerta.
   As notas ficam na pasta de espera `data/inbox/` do app (fora do vault); quem leva para o vault é o coletor no PC,
   descrito em [`inbox-pc/README.md`](inbox-pc/README.md).
